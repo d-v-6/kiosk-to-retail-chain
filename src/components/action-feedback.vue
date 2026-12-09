@@ -2,4 +2,4 @@
 import type { ActionFeedback } from './action-feedback'
 defineProps<{id:string;feedback?:ActionFeedback | undefined;pending?:boolean}>()
 </script>
-<template><p v-if="pending || feedback" :id="id" class="feedback" :class="pending ? 'feedback-pending' : feedback?.type === 'error' ? 'feedback-error' : 'feedback-success'"><strong>{{ pending ? 'Выполняется…' : feedback?.type === 'error' ? 'Не выполнено. ' : 'Готово. ' }}</strong><template v-if="!pending">{{ feedback?.message }}</template></p></template>
+<template><q-banner v-if="pending || feedback" :id="id" class="q-mt-md" :class="pending ? 'bg-grey-2 text-grey-9' : feedback?.type === 'error' ? 'bg-red-1 text-negative' : 'bg-teal-1 text-teal-10'"><strong>{{ pending ? 'Выполняется…' : feedback?.type === 'error' ? 'Не выполнено. ' : 'Готово. ' }}</strong><template v-if="!pending">{{ feedback?.message }}</template></q-banner></template>

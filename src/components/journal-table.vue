@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useQuasar, type QTableColumn } from 'quasar'
 import type { GameState } from '../game-core/game-state'
 import { demoConfig } from '../game-core/game-config'
 import { queryJournal } from '../persistence/journal-query'
@@ -15,8 +16,42 @@ watch([search,kind,day,location,page],()=>{
   announceTimer=setTimeout(()=>{announcement.value=result.value.count ? `Найдено ${result.value.count} операций. Страница ${page.value} из ${Math.max(1,Math.ceil(result.value.count/pageSize))}` : 'Операций не найдено'},250)
 })
 onBeforeUnmount(()=>clearTimeout(announceTimer))
-async function changePage(delta:number,event:MouseEvent){const button=event.currentTarget as HTMLButtonElement;page.value+=delta;await nextTick();if(button.disabled)pageLabel.value?.focus({preventScroll:true})}
-
+async function requestPage(request: {pagination: {page:number}}) {
+  const initiator = document.activeElement as HTMLButtonElement | null
+  page.value = request.pagination.page
+  await nextTick()
+  const active = document.activeElement
+  // A fast keyboard user may already have moved to another control while
+  // QTable updates. Only recover focus that the disabled initiator lost.
+  if (initiator?.disabled && (active === document.body || active === initiator || (active !== null && initiator.contains(active)))) pageLabel.value?.focus({preventScroll:true})
+}
+const pagination = computed({
+  get: () => ({page:page.value,rowsPerPage:pageSize,rowsNumber:result.value.count,sortBy:null,descending:false}),
+  set: (value: {page:number}) => { page.value = value.page },
+})
+const visible = defineModel<boolean>({default:false})
+const $q = useQuasar()
+const locationOptions = computed(() => [{label:'Все точки',value:''},...(props.state.locations??[]).map(loc=>({label:loc.name,value:loc.id}))])
+const kindOptions = ['Все','Продажа','Поставка','Пополнение','Вывод','Открытие','Улучшение','Начисление','Оплата расхода'].map(label=>({label,value:label==='Все'?'':label}))
+const columns: QTableColumn[] = [
+  {name:'day',label:'День',field:'day',align:'left'},
+  {name:'location',label:'Точка',field:entry=>props.state.locations?.find(loc=>loc.id===entry.locationId)?.name??'Ларёк',align:'left'},
+  {name:'kind',label:'Операция',field:'kind',align:'left'},
+  {name:'amount',label:'Сумма',field:'amount',align:'left'},
+  {name:'cash',label:'Деньги',field:'cashDelta',format:value=>value>0?`+${value}`:String(value),align:'left'},
+  {name:'product',label:'Товар',field:entry=>entry.product??((entry.kind==='Продажа'||entry.kind==='Поставка')?'Чай':'—'),align:'left'},
+  {name:'stock',label:'Изменение остатка',field:'stockDelta',format:value=>value>0?`+${value}`:String(value),align:'left'},
+  {name:'detail',label:'Детали',field:'detail',align:'left',classes:'evidence-cell'},
+]
 </script>
-<template><section class="panel ledger" data-testid="operation-journal"><h2>Товары</h2><div class="filter-row"><label>Поиск товара<input v-model="search" placeholder="Название товара или операции" /></label><label>Точка<select v-model="location"><option value="">Все точки</option><option v-for="loc in state.locations" :key="loc.id" :value="loc.id">{{ loc.name }}</option></select></label><label>Тип операции<select v-model="kind"><option value="">Все</option><option>Продажа</option><option>Поставка</option><option>Пополнение</option><option>Вывод</option><option>Открытие</option><option>Улучшение</option><option>Начисление</option><option>Оплата расхода</option></select></label><label>Игровой день<input v-model="day" type="number" min="0" placeholder="Все дни" /></label></div><template v-if="products.length"><p v-for="loc in products" :key="loc.id" data-testid="inventory-row">{{ loc.name }} · Чай · Остаток {{ loc.lots.reduce((n,l)=>n+l.quantity,0) }} · Закупка {{ loc.purchasePrice ?? demoConfig.purchasePrice }} · Продажа {{ loc.salePrice ?? demoConfig.salePrice }}</p></template><p v-else>Товаров не найдено.</p><h2 id="journal-title">Журнал операций</h2><span class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</span><p data-testid="filtered-totals">Найдено: {{ result.count }} · Деньги: {{ result.totals.cash }} · Товар: {{ result.totals.stock }}</p><p v-if="!result.count">Операций не найдено.</p><div v-else class="table-wrap" tabindex="0" role="region" aria-labelledby="journal-title"><table><thead><tr><th>День</th><th>Точка</th><th>Операция</th><th>Сумма</th><th>Деньги</th><th>Товар</th><th>Изменение остатка</th><th>Детали</th></tr></thead><tbody><tr v-for="entry in result.rows" :key="entry.id"><td>{{ entry.day }}</td><td>{{ state.locations?.find(loc=>loc.id===entry.locationId)?.name ?? 'Ларёк' }}</td><td>{{ entry.kind }}</td><td>{{ entry.amount }}</td><td>{{ entry.cashDelta > 0 ? '+' : '' }}{{ entry.cashDelta }}</td><td>{{ entry.product ?? ((entry.kind === 'Продажа' || entry.kind === 'Поставка') ? 'Чай' : '—') }}</td><td>{{ entry.stockDelta > 0 ? '+' : '' }}{{ entry.stockDelta }}</td><td>{{ entry.detail }}</td></tr></tbody></table></div><div class="button-row"><button class="secondary" :disabled="page <= 1" @click="changePage(-1,$event)">Назад</button><span ref="pageLabel" tabindex="-1">Страница {{ page }}</span><button class="secondary" :disabled="page * pageSize >= result.count" @click="changePage(1,$event)">Вперёд</button></div></section></template>
-<style scoped>.filter-row{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px}select{display:block;width:100%;margin-top:5px;border:1px solid #aebfb0;border-radius:8px;padding:10px;font:inherit;background:white}.button-row{align-items:center;margin-top:16px}@media(max-width:650px){.filter-row{grid-template-columns:1fr}}</style>
+<template>
+  <q-dialog v-model="visible" :maximized="$q.screen.lt.sm || $q.screen.height < 600" aria-labelledby="journal-dialog-title"><q-card class="hud-dialog column no-wrap"><q-card-section class="row items-center no-wrap q-py-sm"><h2 id="journal-dialog-title" class="text-h6 q-ma-none col">Журнал</h2><q-btn flat label="Закрыть" color="primary" v-close-popup /></q-card-section><q-separator />
+    <q-card-section class="col scroll"><section data-testid="operation-journal"><h2 class="text-h6 q-mt-none">Товары</h2><div class="row q-col-gutter-md"><q-input class="col-12 col-sm-6" outlined label="Поиск товара" v-model="search" placeholder="Название товара или операции" /><q-select class="col-12 col-sm-6" outlined label="Точка" v-model="location" :options="locationOptions" emit-value map-options /><q-select class="col-12 col-sm-6" outlined label="Тип операции" v-model="kind" :options="kindOptions" emit-value map-options /><q-input class="col-12 col-sm-6" outlined label="Игровой день" v-model="day" type="number" min="0" placeholder="Все дни" /></div>
+      <template v-if="products.length"><p v-for="loc in products" :key="loc.id" class="q-mt-md" data-testid="inventory-row">{{ loc.name }} · Чай · Остаток {{ loc.lots.reduce((n,l)=>n+l.quantity,0) }} · Закупка {{ loc.purchasePrice ?? demoConfig.purchasePrice }} · Продажа {{ loc.salePrice ?? demoConfig.salePrice }}</p></template><p v-else class="q-mt-md">Товаров не найдено.</p>
+      <h2 id="journal-title" class="text-h6">Журнал операций</h2><span class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</span><p data-testid="filtered-totals">Найдено: {{ result.count }} · Деньги: {{ result.totals.cash }} · Товар: {{ result.totals.stock }}</p>
+      <q-table flat bordered :rows="result.rows" :columns="columns" row-key="id" v-model:pagination="pagination" :rows-per-page-options="[pageSize]" @request="requestPage" wrap-cells aria-labelledby="journal-title" class="evidence-table" table-class="journal-content" no-data-label="Операций не найдено.">
+        <template #pagination="scope"><q-btn flat label="Назад" color="primary" :disable="scope.isFirstPage" @click="scope.prevPage" /><span ref="pageLabel" tabindex="-1" class="q-mx-sm">Страница {{ page }}</span><q-btn flat label="Вперёд" color="primary" :disable="scope.isLastPage" @click="scope.nextPage" /></template>
+      </q-table>
+    </section></q-card-section>
+  </q-card></q-dialog>
+</template>

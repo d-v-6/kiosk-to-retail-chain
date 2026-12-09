@@ -7,5 +7,5 @@ export async function instrumentStorage(page:Page){await page.addInitScript(()=>
 
 export async function tabTo(page:Page,control:Locator){for(let i=0;i<100;i++){if(await control.evaluate(el=>el===document.activeElement))return;await page.keyboard.press('Tab')}await expect(control).toBeFocused()}
 // keyboard.press rejects Cyrillic key names. Send real Unicode key events through
-// Chromium's input pipeline so the native select handles its own type-ahead.
+// Chromium's input pipeline so Quasar Select handles its keyboard type-ahead.
 export async function typeNativeOption(page:Page,text:string){const session=await page.context().newCDPSession(page);try{for(const key of text){await session.send('Input.dispatchKeyEvent',{type:'keyDown',key,text:key,unmodifiedText:key});await session.send('Input.dispatchKeyEvent',{type:'keyUp',key})}}finally{await session.detach()}}
