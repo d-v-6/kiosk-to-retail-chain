@@ -6,3 +6,6 @@ export async function seed(page:Page,state:unknown){await page.evaluate(s=>new P
 export async function instrumentStorage(page:Page){await page.addInitScript(()=>{const w=window as any;w.__storageFault=false;w.__putCount=0;const put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args:Parameters<IDBObjectStore['put']>){w.__putCount++;if(w.__storageFault)throw new DOMException('Test write failure','QuotaExceededError');return put.apply(this,args)}})}
 
 export async function tabTo(page:Page,control:Locator){for(let i=0;i<100;i++){if(await control.evaluate(el=>el===document.activeElement))return;await page.keyboard.press('Tab')}await expect(control).toBeFocused()}
+// keyboard.press rejects Cyrillic key names. Send real Unicode key events through
+// Chromium's input pipeline so the native select handles its own type-ahead.
+export async function typeNativeOption(page:Page,text:string){const session=await page.context().newCDPSession(page);try{for(const key of text){await session.send('Input.dispatchKeyEvent',{type:'keyDown',key,text:key,unmodifiedText:key});await session.send('Input.dispatchKeyEvent',{type:'keyUp',key})}}finally{await session.detach()}}
