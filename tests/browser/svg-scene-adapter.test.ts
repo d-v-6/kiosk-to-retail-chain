@@ -237,3 +237,156 @@ for (const viewport of [{width:1440,height:900},{width:320,height:568}]) {
     }
   })
 }
+
+test('SVG framing fills the block, keeps network facades useful and resizes continuously', async ({page}) => {
+  await start(page,'svg')
+  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  await openHud(page,'Торговля')
+  await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
+  await openHud(page,'Настройки')
+  await page.getByRole('button',{name:/Улучшить до магазина/}).click()
+  for (let i=0;i<2;i++) await page.getByRole('button',{name:/Открыть ещё точку/}).click()
+  await closeHud(page)
+  await selectQuasar(page,page.getByLabel('Выбранная точка'),{label:'Точка 1 · Магазин'})
+  for (const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1440,height:900}]) {
+    await page.setViewportSize(viewport)
+    await expect.poll(() => page.locator('.svg-scene-art').evaluate(el => {
+      const art=el.getBoundingClientRect(), scene=el.parentElement!.getBoundingClientRect()
+      const selected=el.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
+      const copy=el.parentElement!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
+      const view=(el as SVGSVGElement).viewBox.baseVal
+      const clipLeft=art.left+(Number(el.querySelector('#svg-scene-foreground rect')!.getAttribute('x'))-view.x)*art.width/view.width
+      const ground=el.querySelector('[data-scene-layer="background"] > rect:last-of-type')!.getBoundingClientRect()
+      const neighbors=[...el.querySelectorAll('[data-scene-layer="locations"] > [data-location-id]:not([data-testid])')].map(e=>e.getBoundingClientRect())
+      return Math.abs(art.left-scene.left)<1 && Math.abs(art.right-scene.right)<1 && getComputedStyle(el).padding==='0px'
+        && ground.left<=scene.left && ground.right>=scene.right
+        && (selected.top>=copy.bottom+4 || selected.left>=copy.right+4)
+        && selected.top>=art.top && selected.bottom<art.bottom-4
+        && neighbors.every(n=>Math.min(n.right,art.right)-Math.max(n.left,selected.top>=copy.bottom+4?art.left:clipLeft)>selected.width*.2)
+    })).toBe(true)
+  }
+  for (const pair of [ [{width:631,height:900},{width:632,height:900}], [{width:390,height:614},{width:390,height:615}], [{width:390,height:650},{width:390,height:651}], [{width:900,height:500},{width:900,height:501}] ]) {
+    const widths=[]
+    for (const viewport of pair) {
+      await page.setViewportSize(viewport)
+      await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(viewport.width)
+      // ResizeObserver publishes the camera after layout; wait for its next frame.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+      widths.push((await page.getByTestId('scene-selected-building').boundingBox())!.width)
+    }
+    expect(Math.abs(widths[1]!/widths[0]!-1), JSON.stringify({pair,widths})).toBeLessThan(.03)
+  }
+})
+
+for (const viewport of [{width:844,height:390},{width:667,height:375},{width:568,height:320},{width:598,height:400},{width:599,height:400},{width:600,height:400},{width:599,height:399},{width:599,height:401},{width:479,height:400},{width:399,height:400},{width:320,height:400},{width:599,height:500},{width:599,height:501}]) {
+  test(`empty SVG plot and opening feedback remain usable at ${viewport.width}×${viewport.height}`, async ({page},testInfo) => {
+    await page.setViewportSize(viewport)
+    await instrumentStorage(page)
+    await start(page,'svg')
+    // Let both ResizeObservers publish their complete geometry before acceptance.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
+    const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
+    await expect.poll(()=>page.getByTestId('scene-empty').evaluate(el=>{
+      const plot=el.getBoundingClientRect(), scene=el.closest('[data-testid="store-scene"]')!.getBoundingClientRect()
+      const copy=el.closest('[data-testid="store-scene"]')!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
+      const button=document.querySelector('#open-location')!.getBoundingClientRect()
+      return plot.width>100 && plot.height>55 && (plot.left>copy.right || plot.top>copy.bottom) && plot.right<scene.right
+        && button.top>=scene.top && button.bottom<=scene.bottom && button.height>=44
+    })).toBe(true)
+    await page.screenshot({path:testInfo.outputPath('empty-landscape.png')})
+    await page.evaluate(()=>{(window as Window & {__storageFault?:boolean}).__storageFault=true})
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    const feedback=page.locator('#open-feedback')
+    await expect(feedback).toContainText('Не выполнено')
+    await expect(page.getByTestId('scene-empty')).toBeVisible()
+    await feedback.scrollIntoViewIfNeeded()
+    const bounds=await feedback.boundingBox(), scene=await page.getByTestId('store-scene').boundingBox()
+    expect(bounds!.y).toBeGreaterThanOrEqual(scene!.y)
+    // Scrolling rounds to CSS pixels while banner bounds retain subpixels.
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(scene!.y+scene!.height+.5)
+    const extents=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight,innerWidth,innerHeight])
+    expect(extents[0]).toBeLessThanOrEqual(extents[2]!)
+    expect(extents[1]).toBeLessThanOrEqual(extents[3]!)
+    await page.screenshot({path:testInfo.outputPath('opening-error-landscape.png')})
+    await opener.scrollIntoViewIfNeeded()
+    await opener.focus()
+    await expect(opener).toBeFocused()
+    await expect(opener).toBeEnabled()
+    await page.evaluate(()=>{(window as Window & {__storageFault?:boolean}).__storageFault=false})
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('scene-selected-building')).toBeVisible()
+  })
+}
+
+
+test('short landscape SVG keeps kiosk, store and full-store network readable', async ({page},testInfo) => {
+  await start(page,'svg')
+  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  async function check(stage: string) {
+    await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building',stage==='kiosk'?'kiosk':'store')
+    for (const viewport of [{width:568,height:320},{width:667,height:375},{width:844,height:390},{width:599,height:400},{width:844,height:499}]) {
+      await page.setViewportSize(viewport)
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
+      await expect.poll(()=>page.locator('.svg-scene-art').evaluate(el=>{
+        const art=el.getBoundingClientRect(), selected=el.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
+        const copy=el.parentElement!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
+        const view=(el as SVGSVGElement).viewBox.baseVal
+        const clipLeft=art.left+(Number(el.querySelector('#svg-scene-foreground rect')!.getAttribute('x'))-view.x)*art.width/view.width
+        const status=el.parentElement!.querySelector('[data-testid="scene-status"]')!.getBoundingClientRect()
+        const network=el.parentElement!.querySelector('[data-testid="scene-network"]')?.getBoundingClientRect()
+        const mask=[...el.querySelectorAll('#svg-scene-foreground>*')] as SVGGeometryElement[]
+        const inside=(x:number,y:number)=>mask.some(shape=>shape.isPointInFill(new DOMPoint(x,y)))
+        const continuousFacade=Array.from({length:21},(_,i)=>view.x+view.width*i/20).every(x=>inside(x,view.y+view.height*.25)===inside(x,view.y+view.height*.75))
+        return continuousFacade && art.height>60 && selected.width>70 && selected.height>45 && selected.left>=clipLeft && selected.right<art.right
+          && (selected.top>=copy.bottom+4 || selected.left>=copy.right+4) && status.top>=copy.top && status.bottom<=copy.bottom
+          && (!network || (network.top>=copy.top && network.bottom<=copy.bottom))
+          && document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight
+      })).toBe(true)
+      await page.screenshot({path:testInfo.outputPath(`${stage}-${viewport.width}x${viewport.height}.png`)})
+    }
+  }
+  async function upgrade() {
+    await openHud(page,'Торговля')
+    await page.getByLabel('Сумма перевода').fill('200')
+    await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
+    await openHud(page,'Настройки')
+    await page.getByRole('button',{name:/Улучшить до магазина/}).click()
+    await closeHud(page)
+  }
+  await check('kiosk')
+  await upgrade()
+  await check('store')
+  for (let i=0;i<2;i++) {
+    await openHud(page,'Настройки')
+    await page.getByRole('button',{name:/Открыть ещё точку/}).click()
+    await closeHud(page)
+    await upgrade()
+  }
+  await selectQuasar(page,page.getByLabel('Выбранная точка'),{label:'Точка 1 · Магазин'})
+  await expect(page.getByTestId('scene-network')).toHaveText('Сеть · 3 точки')
+  await check('store-network')
+})
+
+
+for (const reducedMotion of ['no-preference','reduce'] as const) {
+  test(`opening money rejection keeps the full CTA and error visible after scrolling (${reducedMotion})`, async ({page},testInfo) => {
+    await page.setViewportSize({width:568,height:320})
+    await page.emulateMedia({reducedMotion})
+    await page.addInitScript(c=>{(window as Window & {__retailTestConfig?:unknown}).__retailTestConfig=c},{...config,ownerStart:50})
+    await page.goto('/#/?scene=svg')
+    await expect(page.getByTestId('owner')).toHaveText('50')
+    const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#open-feedback')).toContainText('Недостаточно денег')
+    await page.locator('#open-feedback').scrollIntoViewIfNeeded()
+    await expect.poll(()=>page.locator('.svg-scene-copy').evaluate(el=>{
+      const copy=el.getBoundingClientRect(), button=el.querySelector('#open-location')!.getBoundingClientRect(), error=el.querySelector('#open-feedback')!.getBoundingClientRect()
+      return button.top>=copy.top && button.bottom<=copy.bottom && error.top>=copy.top && error.bottom<=copy.bottom+.5 && button.height>=44
+    })).toBe(true)
+    await expect(opener).toBeFocused()
+    await expect(opener).toBeEnabled()
+    await page.screenshot({path:testInfo.outputPath('money-rejection-full-cta.png')})
+  })
+}

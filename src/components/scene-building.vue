@@ -7,7 +7,7 @@ defineProps<{ level: 'kiosk' | 'store' }>()
     <template v-if="level === 'kiosk'">
       <ellipse cx="320" cy="302" rx="125" ry="9" fill="#ABC39B" stroke="none" />
       <path d="M210 172h220v128H210z" fill="#FFF5E5" stroke-width="3" />
-      <path d="M210 172h220v14H210z" fill="#E8DCC6" stroke="none" />
+      <path d="M211.5 172h217v14h-217z" fill="#E8DCC6" stroke="none" />
       <path d="m201 173 17-28h204l17 28Z" fill="#C97858" stroke-width="3" />
       <path d="M230 201h122v61H230z" fill="#BDDAD2" stroke-width="3" />
       <path d="M237 208h39v46h-39z" fill="#DCECE2" stroke="none" />
@@ -18,12 +18,11 @@ defineProps<{ level: 'kiosk' | 'store' }>()
       <path d="M400 268v7" fill="none" stroke="#FFF5E5" stroke-width="3" />
       <path d="M276 148h88v23h-88z" fill="#FFF5E5" stroke-width="2" />
       <path d="M296 160h48" stroke="#507566" stroke-width="4" />
-      <path d="M216 299h209" stroke-width="4" />
     </template>
     <template v-else>
       <ellipse cx="320" cy="302" rx="178" ry="10" fill="#ABC39B" stroke="none" />
       <path d="M155 151h330v149H155z" fill="#FFF5E5" stroke-width="3" />
-      <path d="M155 151h330v17H155z" fill="#E8DCC6" stroke="none" />
+      <path d="M156.5 151h327v17h-327z" fill="#E8DCC6" stroke="none" />
       <path d="m145 152 14-29h322l14 29Z" fill="#C97858" stroke-width="3" />
       <path d="M174 193h103v89H174zm119 0h103v89H293z" fill="#BDDAD2" stroke-width="3" />
       <path d="M182 201h34v72h-34zm119 0h34v72h-34z" fill="#DCECE2" stroke="none" />
@@ -31,9 +30,8 @@ defineProps<{ level: 'kiosk' | 'store' }>()
       <path d="M414 187h51v113h-51z" fill="#6E9380" stroke-width="3" />
       <path d="M422 196h35v67h-35z" fill="#C7DFD6" stroke="none" />
       <path d="M454 275v8" stroke="#FFF5E5" stroke-width="3" />
-      <path d="M249 129h142v26H249z" fill="#FFF5E5" stroke-width="2" />
-      <path d="M286 142h68" stroke="#507566" stroke-width="4" />
-      <path d="M163 299h314" stroke-width="4" />
+      <path d="M249 128h142v21H249z" fill="#FFF5E5" stroke-width="2" />
+      <path d="M286 139h68" stroke="#507566" stroke-width="4" />
     </template>
   </g>
 </template>
