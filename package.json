@@ -1,0 +1,16 @@
+{
+  "name": "kiosk-to-retail-chain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "dev": "quasar dev -m spa",
+    "build": "quasar build -m spa",
+    "typecheck": "quasar prepare && vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test"
+  },
+  "dependencies": { "quasar": "2.36.0", "vue": "3.5.47", "vue-router": "5.6.1" },
+  "devDependencies": { "@quasar/app-vite": "3.10.4", "@playwright/test": "1.65.2", "typescript": "5.9.3", "vitest": "5.1.2", "vue-tsc": "3.4.1", "fake-indexeddb": "6.2.9" }
+}

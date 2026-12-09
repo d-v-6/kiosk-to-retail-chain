@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revision": 5,
+  "day": 1,
+  "hour": 10,
+  "owner": 500,
+  "location": {
+    "cash": 370,
+    "reserved": 20,
+    "lots": [{"quantity": 9, "price": 5}],
+    "orders": [{"id": "order-3", "quantity": 10, "amount": 50, "arrivalDay": 1, "status": "delivered"}, {"id": "order-5", "quantity": 4, "amount": 20, "arrivalDay": 2, "status": "planned"}]
+  },
+  "entries": [
+    {"id":"000000000001-00000000","day":0,"kind":"Открытие","amount":100,"quantity":0,"cashDelta":0,"stockDelta":0,"detail":"Вложение владельца"},
+    {"id":"000000000002-00000001","day":0,"kind":"Пополнение","amount":400,"quantity":0,"cashDelta":400,"stockDelta":0,"detail":"Перевод владельца"},
+    {"id":"000000000004-00000002","day":1,"kind":"Поставка","amount":50,"quantity":10,"cashDelta":-50,"stockDelta":10,"detail":"order-3"},
+    {"id":"000000000005-00000003","day":1,"kind":"Продажа","amount":20,"quantity":1,"cashDelta":20,"stockDelta":-1,"detail":"Себестоимость 5"}
+  ]
+}

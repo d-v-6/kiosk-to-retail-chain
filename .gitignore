@@ -1,0 +1,10 @@
+node_modules/
+.quasar/
+dist/
+test-results/
+playwright-report/
+.env*
+*.log
+.DS_Store
+/task-brief.md
+/coverage/

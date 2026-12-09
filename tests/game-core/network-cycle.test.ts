@@ -1,0 +1,5 @@
+import {expect,it} from 'vitest'
+import {applyAction} from '../../src/game-core/actions'
+import {newGame,stock} from '../../src/game-core/game-state'
+import {testConfig} from './test-config'
+it('проверяет полный путь из пустой игры до сети',()=>{let s=newGame(1000);for(const action of [{type:'open'},{type:'transfer',direction:'in',amount:400},{type:'order',quantity:20,arrivalDay:1},{type:'next-day'},{type:'start-trading'},{type:'sell',quantity:10},{type:'upgrade'},{type:'transfer',direction:'out',amount:100},{type:'open'}] as const)s=applyAction(s,action,testConfig);expect(s.owner).toBe(500);expect(s.locations?.[0]?.cash).toBe(200);expect(s.locations?.[1]?.cash).toBe(0);expect(s.locations?.[0]?.level).toBe('store');expect(s.locations?.[1]?.level).toBe('kiosk');expect(s.entries.filter(e=>e.kind==='Открытие'||e.kind==='Улучшение').reduce((n,e)=>n+e.amount,0)).toBe(400);s=applyAction(s,{type:'select-location',id:'location-1'},testConfig);expect(stock(s)).toBe(10);const sale=s.entries.find(e=>e.kind==='Продажа')!;expect(sale.amount-Number(sale.detail.replace('Себестоимость ',''))).toBe(150)})

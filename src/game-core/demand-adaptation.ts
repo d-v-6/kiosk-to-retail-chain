@@ -1,0 +1,3 @@
+import type { GameState } from './game-state'
+export function resetDemand(state:GameState, initial:number):void { if(!state.location)throw new Error('Сначала откройте ларёк');state.location.demandBeforeReset=forecastAt(state,state.day,initial);state.location.demandResetDay=state.day }
+export function forecastAt(state:GameState,day:number,initial:number):number { const reset=state.location?.demandResetDay; const start=state.location?.demandStartDay??0; if(day<start+3||(reset!==undefined && day<reset+4))return initial;let sum=0;for(let d=day-3;d<day;d++){const row=state.location?.demand?.find(x=>x.day===d);sum+=(row?.sold??0)+(row?.unfulfilled??0)}return sum/3 }

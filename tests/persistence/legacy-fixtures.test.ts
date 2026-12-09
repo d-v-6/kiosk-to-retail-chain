@@ -1,0 +1,8 @@
+import 'fake-indexeddb/auto'
+import {expect,it} from 'vitest'
+import legacy from '../fixtures/legacy-single-location-v1.json'
+import {GameService} from '../../src/app/game-service'
+import {IndexedDbRepository} from '../../src/persistence/indexed-db-repository'
+import {normalizeGame,type GameState} from '../../src/game-core/game-state'
+import {testConfig} from '../game-core/test-config'
+it('неизменяемый legacy v1: миграция действие reload сохраняют историю резерв FIFO и маркер',async()=>{const fixture=structuredClone(legacy) as GameState;const source=JSON.stringify(legacy);const repo=new IndexedDbRepository(`legacy-fixture-${crypto.randomUUID()}`);await repo.save(fixture,null);const service=new GameService(repo,testConfig);const migrated=await service.initialize();expect(migrated.location).toMatchObject({cash:370,reserved:20,lots:[{quantity:9,price:5}],demand:[{day:1,sold:1,unfulfilled:0}],automation:null,lastManualSale:{day:1,hour:10}});expect(migrated.location!.orders.map(o=>o.source)).toEqual(['manual','manual']);expect(migrated.entries.map(e=>[e.id,e.amount,e.cashDelta,e.stockDelta,e.detail])).toEqual(fixture.entries.map(e=>[e.id,e.amount,e.cashDelta,e.stockDelta,e.detail]));expect(migrated.entries.filter(e=>e.product).map(e=>e.kind)).toEqual(['Поставка','Продажа']);expect(normalizeGame(structuredClone(migrated))).toEqual(migrated);await service.dispatch({type:'configure-auto',enabled:true,hour:10,minimum:100});const next=await service.dispatch({type:'next-day'});expect(next.location!.orders).toHaveLength(2);expect(next.location!.cash).toBe(350);expect(next.location!.reserved).toBe(0);expect(await new GameService(repo,testConfig).initialize()).toEqual(next);expect(JSON.stringify(legacy)).toBe(source)})
