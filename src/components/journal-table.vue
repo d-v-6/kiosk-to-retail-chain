@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 import type { GameState } from '../game-core/game-state'
 import { demoConfig } from '../game-core/game-config'
 import { queryJournal } from '../persistence/journal-query'
+import { normalizeSearchTerm, matchesSearchTerm } from '../persistence/search-term'
 const props=defineProps<{state:GameState}>(); const search=ref(''), kind=ref(''), day=ref(''), location=ref(''), page=ref(1); const pageSize=10
-const products=computed(()=> (props.state.locations??[]).filter(loc=>(!location.value||loc.id===location.value)&&(!search.value||'чай ларёк'.includes(search.value.toLocaleLowerCase('ru')))))
+const products=computed(()=> {const term=normalizeSearchTerm(search.value);return (props.state.locations??[]).filter(loc=>(!location.value||loc.id===location.value)&&matchesSearchTerm(term,['Чай','ларёк']))})
 const result=computed(()=>queryJournal(props.state.entries,{locationId:location.value,search:search.value,kind:kind.value,...(day.value!==''?{day:Number(day.value)}:{}),page:page.value,pageSize}))
 watch([search,kind,day,location],()=>{page.value=1})
 </script>
