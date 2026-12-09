@@ -1,11 +1,11 @@
 import type { GameState } from './game-state'
-import type { GameConfig, ExpenseRule } from './game-config'
+import {levelDescriptor,type GameConfig,type ExpenseRule} from './game-config'
 import { available } from './game-state'
 import { record } from './ledger'
 export function closeExpenses(state:GameState, config:GameConfig):void {
  const loc=state.location;if(!loc)return;loc.accruals??=[]
- const level=loc.upgradedDay===state.day?'kiosk':loc.level??'kiosk'; const start=loc.upgradedDay===state.day ? (loc.previousLevelStartDay??0) : (loc.levelStartDay??0)
- const rules:ExpenseRule[]=config.expenses?.[level]??[]
+ const level=loc.upgradedDay===state.day?(loc.previousLevel??'kiosk'):loc.level??'kiosk'; const start=loc.upgradedDay===state.day ? (loc.previousLevelStartDay??0) : (loc.levelStartDay??0)
+ const rules:ExpenseRule[]=levelDescriptor(config,level).expenses
  for(const [ruleIndex,rule] of rules.entries()){if(!Number.isSafeInteger(rule.periodDays)||rule.periodDays<1)throw new Error('Некорректная периодичность расхода');if(start!==undefined && (state.day-start)%rule.periodDays!==0)continue
  if(loc.accruals.some(a=>a.day===state.day && (a.ruleIndex===ruleIndex || (a.ruleIndex===undefined && a.name===rule.name))))continue
  const amount=rule.amount??(Math.floor((config.random?.()??Math.random())*((rule.max??0)-(rule.min??0)+1))+(rule.min??0));if(!Number.isSafeInteger(amount)||amount<0||amount<(rule.min??amount)||amount>(rule.max??amount))throw new Error('Некорректная сумма расхода')

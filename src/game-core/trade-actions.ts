@@ -1,10 +1,15 @@
+import {futureDay} from './delivery-date'
 import { stock, type GameState } from './game-state'
 import type { GameConfig } from './game-config'
 import { positiveInteger, record } from './ledger'
 import { addDemand } from './demand'
 export function nextDay(state: GameState, config: GameConfig): void {
   const loc=state.location; if (!loc) throw new Error('Сначала откройте ларёк')
-  state.day++; state.hour=config.arrivalHour
+  state.day=futureDay(state.day,1); state.hour=config.arrivalHour
+  receiveDeliveries(state)
+}
+export function receiveDeliveries(state:GameState):void {
+  const loc=state.location;if(!loc)throw new Error('Сначала откройте ларёк')
   for (const order of loc.orders) if (order.status==='planned' && order.arrivalDay===state.day) { order.status='delivered'; loc.reserved-=order.amount; loc.cash-=order.amount; loc.lots.push({quantity:order.quantity,price:order.amount/order.quantity}); record(state,{kind:'Поставка',product:'Чай',amount:order.amount,quantity:order.quantity,cashDelta:-order.amount,stockDelta:order.quantity,detail:order.id}) }
 }
 export function sell(state: GameState, quantity: number, config: GameConfig): void {

@@ -1,10 +1,11 @@
+import type {AutoOrderForecastEvidence} from './forecast-evidence'
 export interface Lot { quantity: number; price: number }
-export interface Order { id: string; quantity: number; amount: number; arrivalDay: number; status: 'planned' | 'delivered' | 'failed'; source?: 'manual' | 'auto'; createdDay?: number; createdHour?: number; reason?: string; explanation?: string }
+export interface Order { forecast?:AutoOrderForecastEvidence; id: string; quantity: number; amount: number; arrivalDay: number; status: 'planned' | 'delivered' | 'failed'; source?: 'manual' | 'auto'; createdDay?: number; createdHour?: number; reason?: string; explanation?: string }
 export interface Entry { product?: string; locationId?: string | undefined; id: string; day: number; kind: string; amount: number; quantity: number; cashDelta: number; stockDelta: number; detail: string }
 export interface DemandDay { day: number; sold: number; unfulfilled: number }
 export interface AutomationRule { enabled: boolean; hour: number; minimum: number; lastCheckedDay: number | null }
 export interface ExpenseAccrual { ruleIndex?:number; id:string; day:number; name:string; amount:number; paid:boolean }
-export interface Location { lastManualSale?: {day:number;hour:number} | null; id?: string | undefined; name?: string; openedDay?: number; demandStartDay?: number; level?: 'kiosk' | 'store'; purchasePrice?: number; salePrice?: number; levelStartDay?: number; previousLevelStartDay?: number; upgradedDay?: number; accruals?: ExpenseAccrual[]; cash: number; reserved: number; lots: Lot[]; orders: Order[]; demandResetDay?: number; demandBeforeReset?: number; demand?: DemandDay[]; automation?: AutomationRule | null }
+export interface Location { lastManualSale?: {day:number;hour:number} | null; id?: string | undefined; name?: string; openedDay?: number; demandStartDay?: number; level?: 'kiosk' | 'store'; purchasePrice?: number; salePrice?: number; levelStartDay?: number; previousLevelStartDay?: number; previousLevel?: 'kiosk'|'store'; upgradedDay?: number; accruals?: ExpenseAccrual[]; cash: number; reserved: number; lots: Lot[]; orders: Order[]; demandResetDay?: number; demandBeforeReset?: number; demand?: DemandDay[]; automation?: AutomationRule | null }
 export interface GameState { version: number; revision: number; day: number; hour: number; owner: number; location: Location | null; locations?: Location[]; selectedLocationId?: string | null | undefined; entries: Entry[]; lastManualSale?: { day:number; hour:number; locationId?:string } | null }
 export const stock = (state: GameState) => state.location?.lots.reduce((sum, lot) => sum + lot.quantity, 0) ?? 0
 export const available = (state: GameState) => state.location ? state.location.cash - state.location.reserved : 0

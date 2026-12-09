@@ -58,8 +58,11 @@ it.each(['transfer','upgrade'] as const)('старое сохранение во
  s=operation==='transfer' ? applyAction(s,{type:'transfer',direction:'out',amount:1},testConfig) : applyAction(s,{type:'upgrade'},testConfig)
  expect(s.entries.at(-1)?.kind).not.toBe('Продажа')
  delete s.lastManualSale
+ delete s.location!.lastManualSale
+ for(const loc of s.locations??[])delete loc.lastManualSale
  s=applyAction(JSON.parse(JSON.stringify(s)) as typeof s,{type:'configure-auto',enabled:true,hour:10,minimum:200},testConfig)
  expect(s.lastManualSale).toEqual({day:1,hour:10})
+ expect(s.location!.lastManualSale).toEqual({day:1,hour:10})
  s=applyAction(s,{type:'next-day'},testConfig)
  expect(s.location!.orders.filter(o=>o.source==='auto')).toHaveLength(0)
  s=applyAction(s,{type:'start-trading'},testConfig)

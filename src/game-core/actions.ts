@@ -1,7 +1,7 @@
 import { checkAutoOrder } from './auto-replenishment'
 import { resetDemand } from './demand-adaptation'
 import type { GameState } from './game-state'
-import type { GameConfig } from './game-config'
+import {levelDescriptor,type GameConfig} from './game-config'
 import { transferMoney } from './owner-actions'
 import { placeOrder } from './order-actions'
 import { sell } from './trade-actions'
@@ -18,7 +18,7 @@ export function applyAction(previous: GameState, action: Action, config: GameCon
 
 function validateSimulation(state:GameState, action:Extract<Action,{type:'simulate'}>, config:GameConfig):void {
  if(!Number.isSafeInteger(action.days)||action.days<1||!Number.isSafeInteger(action.customers)||action.customers<0||!Number.isSafeInteger(state.day+action.days))throw new Error('Проверьте параметры моделирования')
- for(const loc of state.locations??[]){const customers=loc.level==='store'?Math.ceil(action.customers*(config.storeCustomerMultiplier??2)):action.customers;if(!Number.isSafeInteger(customers)||customers<0)throw new Error('Проверьте параметры моделирования')}
+ for(const loc of state.locations??[]){const customers=Math.ceil(action.customers*levelDescriptor(config,loc.level??'kiosk').customerMultiplier);if(!Number.isSafeInteger(customers)||customers<0)throw new Error('Проверьте параметры моделирования')}
 }
 // All intermediate effects remain private until the repository accepts one final snapshot.
 export async function applyActionCooperatively(previous:GameState, action:Action, config:GameConfig, signal?:AbortSignal):Promise<GameState> {
