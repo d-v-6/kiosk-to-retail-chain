@@ -70,3 +70,17 @@ test('UI-контракт описателей: имя описание scene у
  await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await expect(upgrade).toBeEnabled();await upgrade.click();await expect(page.getByTestId('cash')).toHaveText('300');await expect(page.getByTestId('scene-level')).toHaveText('Маркет');await expect(page.getByText('Точка у дома',{exact:true})).toBeVisible()
  await page.getByLabel('Игровых дней').fill('1');await page.getByLabel('Покупателей в день').fill('2');await page.getByRole('button',{name:'Создать поток покупок'}).click();await expect(page.getByTestId('stock')).toHaveText('4');await expect(page.getByTestId('cash')).toHaveText('420');expect((await stored(page)).locations.map((loc:any)=>loc.level)).toEqual(['store'])
 })
+
+test('UI-контракт объяснения: legacy auto без данных имеет fallback, manual имеет неприменимость',async({page})=>{
+ const {applyAction}=await import('../../src/game-core/actions'),{newGame}=await import('../../src/game-core/game-state'),{config}=await import('./audit-helpers')
+ let state=applyAction(newGame(1000),{type:'open'},config)
+ state=applyAction(state,{type:'transfer',direction:'in',amount:400},config)
+ state=applyAction(state,{type:'order',quantity:2,arrivalDay:10},config)
+ state.location!.orders.push({id:'legacy-auto-no-explanation',source:'auto',status:'planned',quantity:1,amount:5,arrivalDay:10})
+ state.location!.reserved+=5
+ await setup(page);await seed(page,state)
+ const auto=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Автозаказ',exact:true})})
+ const manual=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Вручную',exact:true})})
+ await expect(auto.getByRole('cell').nth(6)).toHaveText('Расчёт недоступен для старого заказа')
+ await expect(manual.getByRole('cell').nth(6)).toHaveText('Для ручного заказа прогноз автопополнения неприменим')
+})

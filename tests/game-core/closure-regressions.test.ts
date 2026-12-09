@@ -3,6 +3,8 @@ import {applyAction,applyActionCooperatively} from '../../src/game-core/actions'
 import {checkAutoOrder} from '../../src/game-core/auto-replenishment'
 import {earliestDeliveryDay} from '../../src/game-core/delivery-date'
 import {newGame,normalizeGame,type GameState,type Entry} from '../../src/game-core/game-state'
+import {demoConfig,levelDescriptor,levelTransition}
+from '../../src/game-core/game-config'
 import type {GameConfig} from '../../src/game-core/game-config'
 import {testConfig} from './test-config'
 const cfg={...testConfig,tradeStart:10,tradeEnd:18,startingDemand:5,storeCustomerMultiplier:1,expenses:{kiosk:[{name:'А',description:'',periodDays:1,amount:1}],store:[{name:'Б',description:'',periodDays:1,amount:2}]}}
@@ -28,4 +30,17 @@ describe('closure regressions with independent expected effects',()=>{
  it('переход и поток управляются конфигом без третьего уровня и изменения default баланса',()=>{const custom:GameConfig={...testConfig,levels:{kiosk:{name:'Киоск',description:'Локальный формат',scene:'kiosk',customerMultiplier:1,expenses:[]},store:{name:'Маркет',description:'Большая точка',scene:'store',customerMultiplier:3,expenses:[]}},transitions:{kiosk:{to:'store',cost:50,minimumCompletedDays:2},store:null}};let s=shop();const before=structuredClone(s);expect(()=>applyAction(s,{type:'upgrade'},custom)).toThrow('завершённых');expect(s).toEqual(before);s.day=2;s=applyAction(s,{type:'upgrade'},custom);expect([s.location!.level,s.location!.cash]).toEqual(['store',950]);s.location!.lots=[{quantity:20,price:5}];s=applyAction(s,{type:'simulate',days:1,customers:2},custom);expect(s.location!.demand?.find(d=>d.day===2)?.sold).toBe(6)})
  it('ручной путь совпадает с независимо заданным полным значимым журналом двух точек',()=>{let s=world();s=applyAction(s,{type:'start-trading'},cfg);s=applyAction(s,{type:'sell',quantity:1},cfg);s=applyAction(s,{type:'select-location',id:'b'},cfg);s=applyAction(s,{type:'sell',quantity:1},cfg);s=applyAction(s,{type:'select-location',id:'a'},cfg);s=applyAction(s,{type:'next-day'},cfg);expect(meaningful(s.entries)).toEqual(expected);expect(s.locations!.map(l=>l.cash)).toEqual([114,220]);expect(new Set(s.entries.map(e=>e.id)).size).toBe(8)})
  it('пакет совпадает с независимо заданным полным значимым журналом двух точек',()=>{const s=applyAction(world(),{type:'simulate',days:1,customers:1},cfg);expect(meaningful(s.entries)).toEqual(expected);expect(s.locations!.map(l=>l.cash)).toEqual([114,220])})
+})
+
+it('demoConfig сохраняет независимые defaults описателей и фактическую стоимость перехода',()=>{
+ expect(demoConfig).toMatchObject({ownerStart:1000,openingCost:100,upgradeCost:200,purchasePrice:5,salePrice:20,cutoffHour:18,minimumDeliveryDays:1,arrivalHour:9,tradeStart:10,tradeEnd:18,startingDemand:5,storeCustomerMultiplier:2})
+ expect(levelDescriptor(demoConfig,'kiosk')).toEqual({name:'Ларёк',description:'Небольшая торговая точка',scene:'kiosk',customerMultiplier:1,expenses:[{name:'Содержание ларька',description:'Ежедневные расходы точки',periodDays:1,min:2,max:4}]})
+ expect(levelDescriptor(demoConfig,'store')).toEqual({name:'Магазин',description:'Большая торговая точка',scene:'store',customerMultiplier:2,expenses:[{name:'Содержание магазина',description:'Ежедневные расходы магазина',periodDays:1,min:4,max:6}]})
+ expect(levelTransition(demoConfig,'kiosk')).toEqual({to:'store',cost:200});expect(levelTransition(demoConfig,'store')).toBeNull()
+ let state=applyAction(newGame(demoConfig.ownerStart),{type:'open'},demoConfig)
+ expect(state.owner).toBe(900);expect(state.location).toMatchObject({level:'kiosk',cash:0,reserved:0})
+ state=applyAction(state,{type:'transfer',direction:'in',amount:400},demoConfig)
+ state=applyAction(state,{type:'upgrade'},demoConfig)
+ expect(state.owner).toBe(500);expect(state.location).toMatchObject({level:'store',cash:200,reserved:0})
+ expect(state.entries.map(entry=>[entry.kind,entry.amount,entry.cashDelta])).toEqual([['Открытие',100,0],['Пополнение',400,400],['Улучшение',200,-200]])
 })

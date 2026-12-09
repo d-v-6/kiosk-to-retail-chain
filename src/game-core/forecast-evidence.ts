@@ -51,5 +51,6 @@ export function formatAutoOrderExplanation(value:AutoOrderForecastEvidence):stri
 }
 
 export function orderExplanation(order:Order):string {
+  if(order.source==='manual')return 'Для ручного заказа прогноз автопополнения неприменим'
   return order.explanation??(order.forecast?formatAutoOrderExplanation(order.forecast):'Расчёт недоступен для старого заказа')
 }

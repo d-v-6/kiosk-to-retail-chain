@@ -1,22 +1,24 @@
 {
-  "baseCommit": "1cd952b1171bee9be515424da706de0b60c3e1fd",
+  "baseCommit": "3e2367e2423e90c201cca8029a251bfea12d77af",
   "branch": "qa/test-coverage",
+  "phase": "confirmed independent QA follow-up",
   "testCopy": "/private/tmp/retail-closure-tests-igghra04",
   "coverageCopy": "/private/tmp/retail-closure-coverage-o1gs1k1_",
   "typecheck": "PASS",
   "build": "PASS",
   "vitest": {
-    "passed": 142,
-    "files": 23
+    "passed": 148,
+    "files": 24
   },
   "playwright": {
     "passed": 39,
-    "failed": 2,
+    "failed": 3,
     "skipped": 0,
     "flaky": 0,
     "pendingContracts": [
       "UI-контракт общего поиска: пробелы и регистр одинаковы для товара и журнала",
-      "UI-контракт описателей: имя описание scene условие стоимость и поток из конфигурации"
+      "UI-контракт описателей: имя описание scene условие стоимость и поток из конфигурации",
+      "UI-контракт объяснения: legacy auto без данных имеет fallback, manual имеет неприменимость"
     ]
   },
   "inputSha256": {
@@ -39,7 +41,7 @@
     "src/game-core/delivery-date.ts": "8bcf24c235f859a02e12575349141404a0dc0b8440ec6e151331c1786a14b44a",
     "src/game-core/demand-adaptation.ts": "7603ec4360bb956da6ae9f11c451d9ed61d4bf8efb37c402fb701a356bf89b33",
     "src/game-core/demand.ts": "831c913ea9317cecc165a02f7bf15803c7ec045602e0136d5b2ce541b316bf2a",
-    "src/game-core/forecast-evidence.ts": "d36f4e7faab7d34bee8dcf4120f6c492179b6b1dc713746e22732507892016fb",
+    "src/game-core/forecast-evidence.ts": "67829ffdefb9815ba0f7c80e3726700f545f7d189c98350b8b48896d15b66e25",
     "src/game-core/game-config.ts": "9b11965296b446713691c237994ed7ec9c61f3e48520e7389da45e699ba8cd0d",
     "src/game-core/game-state.ts": "f15c365427d4e5b94d44ed33370c57857560a1257546b5eb056f3061b4a382e8",
     "src/game-core/ledger.ts": "879528c85cf45c20f0bbc1dba8191dd4cc65a158a65706d2691e1a2ced2735bb",
@@ -62,7 +64,7 @@
     "tests/browser/auto-event-order.test.ts": "cee770177c1af018771ef78e0eca0f0ab3855860329aa62d8c8615ab3b262396",
     "tests/browser/automation-flow.test.ts": "47e1567a8deace96d98ffe8794daff507d3bd91470e7e8b12b3a20c4135bb765",
     "tests/browser/browser-zoom.test.ts": "ce446e79edc8f1e76e1b52a7590209c7ce709ca1db5d07722f634b5618791744",
-    "tests/browser/closure-behavior.test.ts": "7ac3e75ab5520d8affd8c758ccc8a0e0f205c5072ed3745c5f0deff870a5ba89",
+    "tests/browser/closure-behavior.test.ts": "26320ed6f614b1c1d314ffa3d38568d5f98dc18ef990c82fbc53d35488a52092",
     "tests/browser/delivery-screenshots.test.ts": "c0eca5f84ec3d72ff8d93506fa2d779bca3c18c3740e970e00431caa766e90ae",
     "tests/browser/demand-reset.test.ts": "8613ef85446527632ca3a89e0a3ab0055d75a061411a7868adc6d5f106f3ea75",
     "tests/browser/demo-expenses.test.ts": "f975da5a6f3620f63bbe4cea25d0efc23a70d00a3357406c61fb11eda815d5cc",
@@ -83,13 +85,14 @@
     "tests/game-core/audit-regressions.test.ts": "c9655d51031f3894857cfd9eb6047dedfd29f31ac3afca8ff1ca60b31dd4162b",
     "tests/game-core/auto-event-order.test.ts": "efd5699fd208404dc2ab7d2a5f7f96b9a0786bdb786dc92257b3cb33ad932918",
     "tests/game-core/automation.test.ts": "47bdafa513a8cc1226394986c5d01ddb734572ed73480ac065669775b0a19e22",
-    "tests/game-core/closure-contracts.test.ts": "f41729545df5efe866330416020d364a0cb7ab12715138cc36f23e7d8c6ee551",
-    "tests/game-core/closure-regressions.test.ts": "8fe3ddc65dda401cddad581ea2fc7a46bdc7471fc43777aba247f66e076e9062",
+    "tests/game-core/closure-contracts.test.ts": "6611ad313b2d4fb97ffd25d8aa1961e13ead7d6112b60d68623bad9728ae4889",
+    "tests/game-core/closure-regressions.test.ts": "db03f425a313ced12b84ac7897cd6caec1fa81377d4c80aa59bf7e7f46ea9260",
     "tests/game-core/demand-adaptation.test.ts": "f424288c4a02aed0febbb2ebd57bb8c9c5369875ff6b9926ceb78464092e999a",
     "tests/game-core/expenses.test.ts": "6e583824c2ecaeeb5270d58f6cf71a4d468aadf877dd97014790cf7d5b0a7ee0",
     "tests/game-core/growth.test.ts": "82560a30d28fc9a40d4dbcc56cc60f06df6bf6e839b1393ba8a835f903ff3fe9",
     "tests/game-core/money.test.ts": "5e4d581707bb9bdaef1fa6bd4857edcaeca1f7343e09104877372a19a1ffa4cf",
     "tests/game-core/network-cycle.test.ts": "34b63c3ecfbd86f5e47df7346b6502178ff56f9011bc2d7c5df07cf1e237f017",
+    "tests/game-core/order-explanation.test.ts": "7f89dfef374701f15b7a41c1fca4f7ab757e2a31b5b8a99fa3933d98798f6d23",
     "tests/game-core/period-summary.test.ts": "44a9eeaf5191764de07658e27a1a2dd025a34b9b1c9badd0879e31a98239c98c",
     "tests/game-core/prepared-reconciliation.test.ts": "8f516ea336ad90f0629e8b850dd36f2878c96d9383cae17936dc985851560410",
     "tests/game-core/test-config.ts": "90cd1b9511b569fc2b5922e9a95ebd21251ca39102665240f93250b8f5319e4b",
@@ -97,7 +100,7 @@
     "tests/game-core/trade.test.ts": "7017c277a085f78f09eec20cb4ab28dfc8c431c36a411e37eb64939d366f5829",
     "tests/game-core/trading-hours.test.ts": "5377b7ab7bbf571af10cbf086e76222fd253c7896c227b28b633521e31cb85f1",
     "tests/persistence/adaptation-recovery.test.ts": "085ce7eb6a3894c71cf3c766990dc62d0e60797b6dfec29390a4e2e0268be185",
-    "tests/persistence/closure-recovery.test.ts": "5bbda039b0f6a84adc11d1effd09eeaca97f7883997a13bb2823611a8c3e666c",
+    "tests/persistence/closure-recovery.test.ts": "0aa0b7fcf5c1d96e01c10dc3d038f4902a7aa208ce3bfb2b8bdf7fc7ebaa4d67",
     "tests/persistence/indexed-db-repository.test.ts": "168a5d8b8d8e2cdce424d0594605c4605faa0ab9ada3c63584b28b37d0f7f85c",
     "tests/persistence/journal-contracts.test.ts": "0412a7a9749b2a4ff518567037e1efef3b5e08a8e4cbc68f5fd61a9b4691ea66",
     "tests/persistence/legacy-fixtures.test.ts": "59f48dc0eb3deb3532b99e4cc0cf5ba9dedcfb82b9ffe17a696eeba54b5e0dd1",

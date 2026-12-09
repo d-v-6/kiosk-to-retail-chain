@@ -23,3 +23,13 @@ it.each(['open','upgrade','reset-demand'] as const)('будущая дата в 
 it('последняя представимая будущая дата допускается без округления',()=>{let s=shop();s.day=Number.MAX_SAFE_INTEGER-1;s.hour=11;const opened=applyAction(s,{type:'open'},testConfig);expect(opened.location!.demandStartDay).toBe(Number.MAX_SAFE_INTEGER);const upgraded=applyAction(s,{type:'upgrade'},testConfig);expect(upgraded.location!.levelStartDay).toBe(Number.MAX_SAFE_INTEGER);const reset=applyAction(s,{type:'reset-demand'},testConfig);expect(forecastEvidence(reset,reset.day,5).eligibleFromDay).toBe(Number.MAX_SAFE_INTEGER)})
 it.each([{to:'store',cost:-1},{to:'store',cost:Number.MAX_SAFE_INTEGER+1},{to:'store',cost:50,minimumCompletedDays:-1},{to:'store',cost:50,minimumCompletedDays:1.5},{to:'kiosk',cost:50},{to:'missing',cost:50}])('невалидный конфиг перехода %j не создаёт частичного эффекта',transition=>{const s=shop(),before=structuredClone(s),config={...testConfig,transitions:{kiosk:transition}} as GameConfig;expect(transitionEligibility(s,config).allowed).toBe(false);expect(()=>applyAction(s,{type:'upgrade'},config)).toThrow();expect(s).toEqual(before)})
 it('переход можно отключить конфигом без потери кассы и истории',()=>{const s=shop(),before=structuredClone(s),config={...testConfig,transitions:{kiosk:null}};expect(transitionEligibility(s,config)).toMatchObject({allowed:false,transition:null});expect(()=>applyAction(s,{type:'upgrade'},config)).toThrow('уже улучшена');expect(s).toEqual(before)})
+it('новый ручной заказ applyAction не называется старым auto без расчёта',()=>{
+ let state=applyAction(newGame(1000),{type:'open'},testConfig)
+ state=applyAction(state,{type:'transfer',direction:'in',amount:400},testConfig)
+ state=applyAction(state,{type:'order',quantity:20,arrivalDay:1},testConfig)
+ const order=state.location!.orders[0]!,before=structuredClone(order)
+ expect(order).toMatchObject({source:'manual',quantity:20,amount:100,status:'planned'})
+ expect(order.forecast).toBeUndefined();expect(order.explanation).toBeUndefined()
+ expect(orderExplanation(order)).toBe('Для ручного заказа прогноз автопополнения неприменим')
+ expect(order).toEqual(before)
+})
