@@ -33,7 +33,7 @@ describe('closure regressions with independent expected effects',()=>{
 })
 
 it('demoConfig сохраняет независимые defaults описателей и фактическую стоимость перехода',()=>{
- expect(demoConfig).toMatchObject({ownerStart:1000,openingCost:100,upgradeCost:200,purchasePrice:5,salePrice:20,cutoffHour:18,minimumDeliveryDays:1,arrivalHour:9,tradeStart:10,tradeEnd:18,startingDemand:5,storeCustomerMultiplier:2})
+ expect(demoConfig).toMatchObject({ownerStart:1000,openingCost:100,upgradeCost:200,purchasePrice:5,salePrice:20,cutoffHour:18,minimumDeliveryDays:1,arrivalHour:9,tradeStart:9,tradeEnd:18,startingDemand:5,storeCustomerMultiplier:2})
  expect(levelDescriptor(demoConfig,'kiosk')).toEqual({name:'Ларёк',description:'Небольшая торговая точка',scene:'kiosk',customerMultiplier:1,expenses:[{name:'Содержание ларька',description:'Ежедневные расходы точки',periodDays:1,min:2,max:4}]})
  expect(levelDescriptor(demoConfig,'store')).toEqual({name:'Магазин',description:'Большая торговая точка',scene:'store',customerMultiplier:2,expenses:[{name:'Содержание магазина',description:'Ежедневные расходы магазина',periodDays:1,min:4,max:6}]})
  expect(levelTransition(demoConfig,'kiosk')).toEqual({to:'store',cost:200});expect(levelTransition(demoConfig,'store')).toBeNull()
@@ -43,4 +43,17 @@ it('demoConfig сохраняет независимые defaults описате
  state=applyAction(state,{type:'upgrade'},demoConfig)
  expect(state.owner).toBe(500);expect(state.location).toMatchObject({level:'store',cash:200,reserved:0})
  expect(state.entries.map(entry=>[entry.kind,entry.amount,entry.cashDelta])).toEqual([['Открытие',100,0],['Пополнение',400,400],['Улучшение',200,-200]])
+})
+
+it('торговля demoConfig начинается ровно в 09:00, а в 08:59 отклоняется без изменений',()=>{
+ const state=applyAction(newGame(demoConfig.ownerStart),{type:'open'},demoConfig)
+ state.location!.lots=[{quantity:1,price:5}]
+ state.hour=8+59/60
+ const before=structuredClone(state)
+ expect(()=>applyAction(state,{type:'sell',quantity:1},demoConfig)).toThrow('торговые часы')
+ expect(state).toEqual(before)
+ state.hour=9
+ const sold=applyAction(state,{type:'sell',quantity:1},demoConfig)
+ expect(sold.location!.lots[0]!.quantity).toBe(0)
+ expect(sold.entries.at(-1)).toMatchObject({kind:'Продажа',quantity:1,amount:20,cashDelta:20,stockDelta:-1})
 })

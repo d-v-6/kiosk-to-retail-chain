@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "quasar dev -m spa",
     "build": "quasar build -m spa",
-    "serve": "quasar serve",
+    "serve": "quasar serve dist/spa",
     "typecheck": "quasar prepare && vue-tsc --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test"

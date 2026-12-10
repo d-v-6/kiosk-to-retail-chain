@@ -1,0 +1,28 @@
+import type { GameConfig } from './game-config'
+import type { GameState } from './game-state'
+
+/** A serialisable generator keeps visits, purchases and expenses reproducible after reload. */
+export function randomValue(state:GameState):number {
+ state.randomState=(Math.imul(state.randomState??1,1664525)+1013904223)>>>0
+ return state.randomState/4294967296
+}
+export function scheduleVisits(state:GameState, config:GameConfig, controlled?:{customers:number;fromMinute:number}):void {
+ const retail=config.retail;if(!retail)return
+ state.visitors??=[]
+ const {startMinute,endMinute}=retail.time
+ for(const loc of state.locations??(state.location?[state.location]:[])) {
+  if(!loc.id)continue
+  if(!controlled&&state.visitors.some(v=>v.day===state.day&&v.locationId===loc.id))continue
+  if(controlled)state.visitors=state.visitors.filter(v=>!(v.day===state.day&&v.locationId===loc.id&&v.status==='scheduled'))
+  const variation=retail.visitorVariation??0.2
+  const completed=state.visitors.filter(v=>v.day===state.day&&v.locationId===loc.id).length
+  const count=controlled?Math.max(0,Math.ceil(controlled.customers*(loc.level==='store'?(config.levels?.store?.customerMultiplier??config.storeCustomerMultiplier??2):(config.levels?.kiosk?.customerMultiplier??1)))-completed):Math.max(0,Math.round(retail.customersPerDay[loc.level??'kiosk']*(loc.popularity??retail.popularity.initial)/100*(1+(randomValue(state)*2-1)*variation)))
+  for(let i=0;i<count;i++){
+   const first=Math.max(startMinute+1,(controlled?.fromMinute??startMinute)+1),span=endMinute-first
+   if(span<=0)break
+   const minute=first+Math.floor(randomValue(state)*span)
+   state.visitors.push({id:`visit-${state.day}-${loc.id}-${controlled?`controlled-${completed}-`:''}${i}`,locationId:loc.id,day:state.day,minute,status:'scheduled'})
+  }
+ }
+ state.visitors.sort((a,b)=>a.day-b.day||a.minute-b.minute||a.id.localeCompare(b.id))
+}

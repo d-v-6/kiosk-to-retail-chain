@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { config, instrumentStorage, stored, seed } from './audit-helpers'
 import { closeHud, openHud, selectQuasar } from './hud-helpers'
+import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { applyAction } from '../../src/game-core/actions'
+import { newGame } from '../../src/game-core/game-state'
 
-async function start(page: Page) {
-  await page.addInitScript(c => { (window as Window & {__retailTestConfig?:unknown}).__retailTestConfig = c }, config)
+const retailConfig:GameConfig = {...demoConfig, expenses:{kiosk:[],store:[]}, retail:{...demoConfig.retail!, customersPerDay:{kiosk:0,store:0}, time:{...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000}}}
+
+async function start(page: Page, modern = false) {
+  await page.addInitScript(c => { (window as Window & {__retailTestConfig?:unknown}).__retailTestConfig = c }, modern ? retailConfig : config)
   await page.goto('/')
   await expect(page.getByTestId('owner')).toHaveText('1000')
 }
@@ -78,7 +83,13 @@ test(`SVG: fits narrow and short screens without scene input interception`, asyn
   await expect(page.locator('.svg-scene-art')).toHaveAttribute('aria-hidden','true')
   await expect(page.locator('.svg-scene-art')).toHaveCSS('pointer-events','none')
   await expect(page.getByTestId('store-scene').locator('[aria-live]')).toHaveCount(0)
-  await expect(page.getByTestId('store-scene').locator('button,input,[tabindex]')).toHaveCount(0)
+  // Scene art stays decorative; the new cash card is the only interactive scene control.
+  await expect(page.getByTestId('store-scene').locator('button,input,[tabindex]')).toHaveCount(1)
+  await page.getByTestId('cash-scene-launcher').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog',{name:'Касса · Точка 1',exact:true})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('cash-scene-launcher')).toBeFocused()
 })
 
 test('old scene URLs and saved visual settings preserve the game', async ({page}) => {
@@ -211,39 +222,42 @@ for (const viewport of [{width:1440,height:900},{width:320,height:568}]) {
   })
 }
 
+async function seedScene(page:Page, level:'kiosk'|'store', count=1) {
+  let state=newGame(retailConfig.ownerStart)
+  for(let i=0;i<count;i++) {
+    state=applyAction(state,{type:'open'},retailConfig)
+    if(level==='store') {
+      state=applyAction(state,{type:'transfer',direction:'in',amount:200},retailConfig)
+      state=applyAction(state,{type:'upgrade'},retailConfig)
+    }
+  }
+  state=applyAction(state,{type:'select-location',id:'location-1'},retailConfig)
+  await seed(page,state)
+  await expect(page.getByTestId('scene-selected-building')).toBeVisible()
+}
+async function sceneGeometry(page:Page) {
+  return page.getByTestId('store-scene').evaluate(scene=>{
+    const area=scene.getBoundingClientRect(), art=scene.querySelector('svg')!.getBoundingClientRect()
+    const selected=scene.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
+    const cash=scene.querySelector('[data-testid="cash-scene-launcher"]')!.getBoundingClientRect()
+    const neighbors=[...scene.querySelectorAll('[data-scene-layer="locations"] > [data-location-id]:not([data-testid])')].map(e=>e.getBoundingClientRect())
+    const inside=(r:DOMRect)=>r.left>=area.left-.5&&r.right<=area.right+.5&&r.top>=area.top-.5&&r.bottom<=area.bottom+.5
+    const visibleNeighbors=neighbors.every(n=>Math.min(n.right,art.right)-Math.max(n.left,art.left)>selected.width*.2)
+    return {sceneHeight:area.height,selectedWidth:selected.width,selectedHeight:selected.height,fill:Math.abs(art.left-area.left)<1&&Math.abs(art.right-area.right)<1&&Math.abs(art.top-area.top)<1&&Math.abs(art.bottom-area.bottom)<1,buildingInside:inside(selected),cashInside:inside(cash),cashHeight:cash.height,visibleNeighbors,overflow:document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight}
+  })
+}
+
 test('SVG framing fills the block, keeps network facades useful and resizes continuously', async ({page}) => {
-  await start(page)
-  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
-  await openHud(page,'Торговля')
-  await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
-  await openHud(page,'Настройки')
-  await page.getByRole('button',{name:/Улучшить до магазина/}).click()
-  for (let i=0;i<2;i++) await page.getByRole('button',{name:/Открыть ещё точку/}).click()
-  await closeHud(page)
-  await selectQuasar(page,page.getByLabel('Выбранная точка'),{label:'Точка 1 · Магазин'})
+  await start(page,true)
+  await seedScene(page,'store',3)
   for (const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1440,height:900}]) {
     await page.setViewportSize(viewport)
-    await expect.poll(() => page.locator('.svg-scene-art').evaluate(el => {
-      const art=el.getBoundingClientRect(), scene=el.parentElement!.getBoundingClientRect()
-      const selected=el.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
-      const copy=el.parentElement!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
-      const view=(el as SVGSVGElement).viewBox.baseVal
-      const clipLeft=art.left+(Number(el.querySelector('#svg-scene-foreground rect')!.getAttribute('x'))-view.x)*art.width/view.width
-      const ground=el.querySelector('[data-scene-layer="background"] > rect:last-of-type')!.getBoundingClientRect()
-      const neighbors=[...el.querySelectorAll('[data-scene-layer="locations"] > [data-location-id]:not([data-testid])')].map(e=>e.getBoundingClientRect())
-      return Math.abs(art.left-scene.left)<1 && Math.abs(art.right-scene.right)<1 && getComputedStyle(el).padding==='0px'
-        && ground.left<=scene.left && ground.right>=scene.right
-        && (selected.top>=copy.bottom+4 || selected.left>=copy.right+4)
-        && selected.top>=art.top && selected.bottom<art.bottom-4
-        && neighbors.every(n=>Math.min(n.right,art.right)-Math.max(n.left,selected.top>=copy.bottom+4?art.left:clipLeft)>selected.width*.2)
-    })).toBe(true)
+    await expect.poll(()=>sceneGeometry(page),{message:JSON.stringify(viewport)}).toMatchObject({fill:true,buildingInside:true,cashInside:true,visibleNeighbors:true,overflow:false})
   }
   for (const pair of [ [{width:631,height:900},{width:632,height:900}], [{width:390,height:614},{width:390,height:615}], [{width:390,height:650},{width:390,height:651}], [{width:900,height:500},{width:900,height:501}] ]) {
     const widths=[]
     for (const viewport of pair) {
       await page.setViewportSize(viewport)
-      await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(viewport.width)
-      // ResizeObserver publishes the camera after layout; wait for its next frame.
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
       widths.push((await page.getByTestId('scene-selected-building').boundingBox())!.width)
     }
@@ -255,32 +269,29 @@ for (const viewport of [{width:844,height:390},{width:667,height:375},{width:568
   test(`empty SVG plot and opening feedback remain usable at ${viewport.width}×${viewport.height}`, async ({page},testInfo) => {
     await page.setViewportSize(viewport)
     await instrumentStorage(page)
-    await start(page)
-    // Let both ResizeObservers publish their complete geometry before acceptance.
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
+    await start(page,true)
     const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
     await expect.poll(()=>page.getByTestId('scene-empty').evaluate(el=>{
       const plot=el.getBoundingClientRect(), scene=el.closest('[data-testid="store-scene"]')!.getBoundingClientRect()
-      const copy=el.closest('[data-testid="store-scene"]')!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
       const button=document.querySelector('#open-location')!.getBoundingClientRect()
-      return plot.width>100 && plot.height>55 && (plot.left>copy.right || plot.top>copy.bottom) && plot.right<scene.right
-        && button.top>=scene.top && button.bottom<=scene.bottom && button.height>=44
+      return plot.width>100&&plot.height>55&&plot.left>=scene.left&&plot.right<=scene.right&&plot.top>=scene.top&&plot.bottom<=scene.bottom
+        &&button.left>=scene.left&&button.right<=scene.right&&button.top>=scene.top&&button.bottom<=scene.bottom&&button.height>=44
     })).toBe(true)
     await page.screenshot({path:testInfo.outputPath('empty-landscape.png')})
+    const before=await stored(page)
     await page.evaluate(()=>{(window as Window & {__storageFault?:boolean}).__storageFault=true})
     await opener.focus()
     await page.keyboard.press('Enter')
     const feedback=page.locator('#open-feedback')
     await expect(feedback).toContainText('Не выполнено')
     await expect(page.getByTestId('scene-empty')).toBeVisible()
+    expect(await stored(page)).toEqual(before)
+    // Opening feedback may scroll only inside its bounded scene anchor.
     await feedback.scrollIntoViewIfNeeded()
     const bounds=await feedback.boundingBox(), scene=await page.getByTestId('store-scene').boundingBox()
     expect(bounds!.y).toBeGreaterThanOrEqual(scene!.y)
-    // Scrolling rounds to CSS pixels while banner bounds retain subpixels.
     expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(scene!.y+scene!.height+.5)
-    const extents=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight,innerWidth,innerHeight])
-    expect(extents[0]).toBeLessThanOrEqual(extents[2]!)
-    expect(extents[1]).toBeLessThanOrEqual(extents[3]!)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight&&scrollY===0)).toBe(true)
     await page.screenshot({path:testInfo.outputPath('opening-error-landscape.png')})
     await opener.scrollIntoViewIfNeeded()
     await opener.focus()
@@ -292,61 +303,28 @@ for (const viewport of [{width:844,height:390},{width:667,height:375},{width:568
   })
 }
 
-
 test('short landscape SVG keeps kiosk, store and full-store network readable', async ({page},testInfo) => {
-  await start(page)
-  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
-  async function check(stage: string) {
-    await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building',stage==='kiosk'?'kiosk':'store')
+  await start(page,true)
+  for(const [stage,level,count] of [['kiosk','kiosk',1],['store','store',1],['store-network','store',3]] as const) {
+    await seedScene(page,level,count)
+    await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building',level)
     for (const viewport of [{width:568,height:320},{width:667,height:375},{width:844,height:390},{width:599,height:400},{width:844,height:499}]) {
       await page.setViewportSize(viewport)
-      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
-      await expect.poll(()=>page.locator('.svg-scene-art').evaluate(el=>{
-        const art=el.getBoundingClientRect(), selected=el.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
-        const copy=el.parentElement!.querySelector('.svg-scene-copy')!.getBoundingClientRect()
-        const view=(el as SVGSVGElement).viewBox.baseVal
-        const clipLeft=art.left+(Number(el.querySelector('#svg-scene-foreground rect')!.getAttribute('x'))-view.x)*art.width/view.width
-        const status=el.parentElement!.querySelector('[data-testid="scene-status"]')!.getBoundingClientRect()
-        const network=el.parentElement!.querySelector('[data-testid="scene-network"]')?.getBoundingClientRect()
-        const mask=[...el.querySelectorAll('#svg-scene-foreground>*')] as SVGGeometryElement[]
-        const inside=(x:number,y:number)=>mask.some(shape=>shape.isPointInFill(new DOMPoint(x,y)))
-        const continuousFacade=Array.from({length:21},(_,i)=>view.x+view.width*i/20).every(x=>inside(x,view.y+view.height*.25)===inside(x,view.y+view.height*.75))
-        return continuousFacade && art.height>60 && selected.width>70 && selected.height>45 && selected.left>=clipLeft && selected.right<art.right
-          && (selected.top>=copy.bottom+4 || selected.left>=copy.right+4) && status.top>=copy.top && status.bottom<=copy.bottom
-          && (!network || (network.top>=copy.top && network.bottom<=copy.bottom))
-          && document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight
-      })).toBe(true)
+      await expect.poll(async()=>{const g=await sceneGeometry(page);return g.sceneHeight>60&&g.selectedWidth>70&&g.selectedHeight>45&&g.fill&&g.buildingInside&&g.cashInside&&g.cashHeight>=44&&g.visibleNeighbors&&!g.overflow}).toBe(true)
+      await page.getByTestId('cash-scene-launcher').click()
+      await expect(page.getByRole('dialog',{name:'Касса · Точка 1',exact:true})).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('cash-scene-launcher')).toBeFocused()
       await page.screenshot({path:testInfo.outputPath(`${stage}-${viewport.width}x${viewport.height}.png`)})
     }
   }
-  async function upgrade() {
-    await openHud(page,'Торговля')
-    await page.getByLabel('Сумма перевода').fill('200')
-    await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
-    await openHud(page,'Настройки')
-    await page.getByRole('button',{name:/Улучшить до магазина/}).click()
-    await closeHud(page)
-  }
-  await check('kiosk')
-  await upgrade()
-  await check('store')
-  for (let i=0;i<2;i++) {
-    await openHud(page,'Настройки')
-    await page.getByRole('button',{name:/Открыть ещё точку/}).click()
-    await closeHud(page)
-    await upgrade()
-  }
-  await selectQuasar(page,page.getByLabel('Выбранная точка'),{label:'Точка 1 · Магазин'})
-  await expect(page.getByTestId('scene-network')).toHaveText('Сеть · 3 точки')
-  await check('store-network')
 })
 
-
 for (const reducedMotion of ['no-preference','reduce'] as const) {
-  test(`opening money rejection keeps the full CTA and error visible after scrolling (${reducedMotion})`, async ({page},testInfo) => {
+  test(`opening money rejection keeps the full CTA and error reachable without page scrolling (${reducedMotion})`, async ({page},testInfo) => {
     await page.setViewportSize({width:568,height:320})
     await page.emulateMedia({reducedMotion})
-    await page.addInitScript(c=>{(window as Window & {__retailTestConfig?:unknown}).__retailTestConfig=c},{...config,ownerStart:50})
+    await page.addInitScript(c=>{(window as Window & {__retailTestConfig?:unknown}).__retailTestConfig=c},{...retailConfig,ownerStart:50})
     await page.goto('/')
     await expect(page.getByTestId('owner')).toHaveText('50')
     const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
@@ -354,12 +332,63 @@ for (const reducedMotion of ['no-preference','reduce'] as const) {
     await page.keyboard.press('Enter')
     await expect(page.locator('#open-feedback')).toContainText('Недостаточно денег')
     await page.locator('#open-feedback').scrollIntoViewIfNeeded()
-    await expect.poll(()=>page.locator('.svg-scene-copy').evaluate(el=>{
-      const copy=el.getBoundingClientRect(), button=el.querySelector('#open-location')!.getBoundingClientRect(), error=el.querySelector('#open-feedback')!.getBoundingClientRect()
-      return button.top>=copy.top && button.bottom<=copy.bottom && error.top>=copy.top && error.bottom<=copy.bottom+.5 && button.height>=44
+    await expect.poll(()=>page.getByTestId('scene-opening-anchor').evaluate(el=>{
+      const anchor=el.getBoundingClientRect(), error=el.querySelector('#open-feedback')!.getBoundingClientRect()
+      return error.top>=anchor.top&&error.bottom<=anchor.bottom+.5
+    })).toBe(true)
+    await opener.scrollIntoViewIfNeeded()
+    await expect.poll(()=>opener.evaluate(el=>{
+      const button=el.getBoundingClientRect(), anchor=el.closest('[data-testid="scene-opening-anchor"]')!.getBoundingClientRect()
+      return button.top>=anchor.top&&button.bottom<=anchor.bottom+.5&&button.height>=44
     })).toBe(true)
     await expect(opener).toBeFocused()
     await expect(opener).toBeEnabled()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight&&scrollY===0)).toBe(true)
+    expect((await stored(page)).owner).toBe(50)
     await page.screenshot({path:testInfo.outputPath('money-rejection-full-cta.png')})
   })
 }
+
+// Reload first mounts with a default camera frame. Wait for ResizeObserver,
+// Vue's camera update and the resulting header layout before taking either side
+// of the exact day/night comparison. Three unchanged frames also detect a late
+// second layout pass without relying on a machine-specific timeout.
+async function settledSceneGeometry(page:Page) {
+  return page.getByTestId('store-scene').evaluate(async scene=>{
+    const measure=()=>({
+      viewBox:scene.querySelector('svg')!.getAttribute('viewBox'),
+      scene:scene.getBoundingClientRect().toJSON(),
+      building:scene.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect().toJSON(),
+      cash:scene.querySelector('[data-testid="cash-scene-launcher"]')!.getBoundingClientRect().toJSON(),
+    })
+    let previous='', unchanged=0
+    for(let frame=0;frame<30;frame++) {
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+      const geometry=measure(), serialized=JSON.stringify(geometry)
+      unchanged=serialized===previous?unchanged+1:0
+      if(unchanged>=3)return geometry
+      previous=serialized
+    }
+    throw new Error('Scene camera and controls did not settle within 30 animation frames')
+  })
+}
+
+test('day and night change lighting without moving scene objects or cash controls',async({page})=>{
+  await start(page,true)
+  await seedScene(page,'store',3)
+  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:568,height:320}]) {
+    await page.setViewportSize(viewport)
+    const state=await stored(page)
+    state.hour=12
+    await seed(page,state)
+    await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day','day')
+    await expect(page.getByTestId('scene-sun')).toHaveCount(1)
+    const before=await settledSceneGeometry(page)
+    state.hour=22
+    await seed(page,state)
+    await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day','night')
+    await expect(page.getByTestId('scene-moon')).toHaveCount(1)
+    expect(await settledSceneGeometry(page)).toEqual(before)
+    await expect(page.getByTestId('scene-visitor')).toHaveCount(0)
+  }
+})

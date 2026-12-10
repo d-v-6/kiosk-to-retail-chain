@@ -1,8 +1,95 @@
-import { openHud, closeHud, selectQuasar } from './hud-helpers'
-import {expect,test} from '@playwright/test'
-test('случайные расходы демо видны в журнале и сохраняются после перезагрузки',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Открыть ларёк'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click()
- const journal=page.getByTestId('operation-journal');await openHud(page,'Журнал'); await expect(journal.getByRole('cell',{name:'Начисление',exact:true})).toBeVisible();await openHud(page,'Журнал'); await expect(journal.getByRole('cell',{name:'Оплата расхода',exact:true})).toBeVisible()
- await openHud(page,'Журнал'); const before=await journal.locator('tbody tr').allTextContents(); const cash=Number(await page.getByTestId('cash').textContent());expect(cash).toBeGreaterThanOrEqual(396);expect(cash).toBeLessThanOrEqual(398)
- await page.reload();await expect(page.getByTestId('cash')).toHaveText(String(cash));await openHud(page,'Журнал'); expect(await journal.locator('tbody tr').allTextContents()).toEqual(before)
+import { expect, test, type Page } from '@playwright/test'
+import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { instrumentStorage, stored } from './audit-helpers'
+import { openHud } from './hud-helpers'
+
+// Keep the demo expense rules and random amounts. Slow only the live clock so
+// assertions about a confirmed day's journal cannot race the next timer tick.
+const config:GameConfig = {
+  ...demoConfig,
+  retail:{
+    ...demoConfig.retail!,
+    time:{ ...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000 },
+  },
+}
+
+async function openFundedDemo(page:Page) {
+  await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, config)
+  await page.goto('/')
+  await page.getByRole('button', { name:'Открыть ларёк', exact:true }).click()
+  await page.getByRole('navigation', { name:'Действия магазина' }).getByRole('button', { name:'Касса', exact:true }).click()
+  const cash = page.getByRole('dialog', { name:'Касса · Точка 1', exact:true })
+  await cash.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
+  const transfer = page.getByRole('dialog', { name:'Пополнить кассу', exact:true })
+  await transfer.getByLabel('Сумма перевода').fill('400')
+  await transfer.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
+  await expect(cash.getByTestId('cash-dialog-total')).toHaveText('400 KRD')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+async function openAdvance(page:Page) {
+  await page.getByTestId('game-clock').click()
+  const dialog = page.getByRole('dialog', { name:'Перемотка времени', exact:true })
+  await expect(dialog.getByLabel('Количество дней')).toHaveValue('1')
+  return dialog
+}
+
+function expenseRows(state:any) {
+  return state.entries.filter((entry:any) => entry.kind === 'Начисление' || entry.kind === 'Оплата расхода')
+}
+
+test('случайные расходы демо видны в журнале и сохраняются после перезагрузки', async ({ page }) => {
+  await openFundedDemo(page)
+  const advance = await openAdvance(page)
+  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await expect(advance).toHaveCount(0)
+  await expect(page.getByTestId('game-clock')).toContainText('День 1 · 08:30')
+  const after = await stored(page)
+  const rows = expenseRows(after)
+  expect(rows.map((entry:any) => entry.kind)).toEqual(['Начисление', 'Оплата расхода'])
+  const amount = rows[0].amount
+  expect(Number.isInteger(amount)).toBe(true)
+  expect(amount).toBeGreaterThanOrEqual(2)
+  expect(amount).toBeLessThanOrEqual(4)
+  expect(rows[1].amount).toBe(amount)
+  expect(rows.map((entry:any) => entry.cashDelta)).toEqual([0, -amount])
+  expect(after.location.cash).toBe(400 - amount)
+  expect(after.location.accruals).toHaveLength(1)
+  expect(after.location.accruals[0].paid).toBe(true)
+  await expect(page.getByTestId('cash-scene-available')).toHaveText(`${400 - amount} KRD`)
+
+  await openHud(page, 'Журнал')
+  const journal = page.getByTestId('operation-journal')
+  await expect(journal.getByRole('cell', { name:'Начисление', exact:true })).toBeVisible()
+  await expect(journal.getByRole('cell', { name:'Оплата расхода', exact:true })).toBeVisible()
+  const before = await journal.locator('tbody tr').allTextContents()
+  await page.reload()
+  await expect(page.getByTestId('cash-scene-available')).toHaveText(`${400 - amount} KRD`)
+  expect(await stored(page)).toEqual(after)
+  await openHud(page, 'Журнал')
+  expect(await journal.locator('tbody tr').allTextContents()).toEqual(before)
+})
+
+test('отказ сохранения расходов не меняет кассу и журнал; повтор записывает расход один раз', async ({ page }) => {
+  await instrumentStorage(page)
+  await openFundedDemo(page)
+  const before = await stored(page)
+  const advance = await openAdvance(page)
+  await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = true })
+  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await expect(advance.getByRole('alert')).toContainText('Не удалось сохранить игру')
+  expect(await stored(page)).toEqual(before)
+  await expect(page.getByTestId('cash-scene-available')).toHaveText('400 KRD')
+  await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
+  await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
+  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await expect(advance).toHaveCount(0)
+  const after = await stored(page)
+  const rows = expenseRows(after)
+  expect(rows.map((entry:any) => entry.kind)).toEqual(['Начисление', 'Оплата расхода'])
+  expect(after.location.cash).toBe(400 - rows[0].amount)
+  await page.reload()
+  expect(expenseRows(await stored(page))).toEqual(rows)
 })

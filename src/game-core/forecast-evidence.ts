@@ -27,14 +27,15 @@ export interface AutoOrderForecastEvidence {
 }
 
 // Capture the inputs at decision time; saved orders never consult today's history.
-export function forecastEvidence(state:GameState,day:number,initial:number):DemandForecastEvidence {
+export function forecastEvidence(state:GameState,day:number,initial:number,productId?:string):DemandForecastEvidence {
   const loc=state.location
+  const history=productId===undefined ? loc?.demand : loc?.products?.find(product=>product.productId===productId)?.demand
   const resetDay=loc?.demandResetDay??null
   const eligibleFromDay=Math.max(loc?.demandStartDay??0,resetDay===null?0:resetDay+1)
   const windowStartDay=Math.max(eligibleFromDay,day-3)
   const days:ForecastDayEvidence[]=[]
   for(let d=windowStartDay;d<day;d++){
-    const row=loc?.demand?.find(item=>item.day===d)
+    const row=history?.find(item=>item.day===d)
     const sold=row?.sold??0,unfulfilled=row?.unfulfilled??0
     days.push({day:d,sold,unfulfilled,total:sold+unfulfilled})
   }

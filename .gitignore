@@ -9,3 +9,5 @@ playwright-report/
 /task-brief.md
 /coverage/
 .pnpm-store/
+
+build/

@@ -1,28 +1,74 @@
 import {closeExpenses} from './regular-expenses'
-import {stock,type GameState,type Location} from './game-state'
-import {levelDescriptor,type GameConfig} from './game-config'
+import {stock,type GameState,type Location,type Visit} from './game-state'
+import {levelDescriptor,tradingHours,type GameConfig} from './game-config'
 import {futureDay} from './delivery-date'
 import {checkAutoOrder} from './auto-replenishment'
-import {addDemand} from './demand'
+import {addDemand,purchaseProbability} from './demand'
 import {sell,receiveDeliveries} from './trade-actions'
+import {randomValue,scheduleVisits} from './visitors'
+import {updatePopularity} from './popularity'
 
 function selectedConfig(config:GameConfig,loc:Location):GameConfig {
  return {...config,purchasePrice:loc.purchasePrice??config.purchasePrice,salePrice:loc.salePrice??config.salePrice}
 }
 function select(state:GameState,loc:Location):void {state.location=loc;state.selectedLocationId=loc.id}
+function applyMarkups(loc:Location):void {for(const product of loc.products??[])product.currentMarkup=product.futureMarkup}
+function processVisit(state:GameState,config:GameConfig,visit:Visit,controlled:boolean):void {
+ const retail=config.retail;if(!retail)return
+ const loc=(state.locations??(state.location?[state.location]:[])).find(x=>x.id===visit.locationId)
+ if(!loc)throw new Error('Точка визита не найдена')
+ select(state,loc)
+ // Only retain the legacy tea simulation for points that actually have tea data.
+ // A fresh retail point has an empty legacy stock and must not invent tea demand.
+ const hasLegacyTea=loc.lots.length>0||(loc.demand?.length??0)>0||loc.orders.some(order=>!order.lines)
+ if(controlled&&hasLegacyTea){if(stock(state)>0)sell(state,1,selectedConfig(config,loc));else addDemand(state,0,1)}
+ for(const item of loc.products??[]){
+  const product=retail.products.find(p=>p.id===item.productId);if(!product||randomValue(state)>=purchaseProbability(product,item.currentMarkup))continue
+  const maxUnits=Math.max(1,Math.floor(retail.maxUnitsPerProduct??1)),desired=maxUnits===1?1:1+Math.floor(randomValue(state)*maxUnits)
+  const inStock=item.lots.reduce((sum,lot)=>sum+lot.quantity,0),quantity=Math.min(desired,inStock)
+  if(quantity>0)sell(state,quantity,selectedConfig(config,loc),item.productId)
+  if(desired>quantity){let day=item.demand.find(x=>x.day===state.day);if(!day){day={day:state.day,sold:0,unfulfilled:0};item.demand.push(day)}day.unfulfilled+=desired-quantity}
+ }
+ visit.status='completed'
+}
 
 // One global timeline: finish today's events in all locations before any next-day event.
-export function* advanceDaySteps(state:GameState,config:GameConfig,customers=0):Generator<void> {
+export function* advanceDaySteps(state:GameState,config:GameConfig,customers=0,controlled=false):Generator<void> {
+ if(config.retail){
+  // The controlled flow replaces, rather than adds to, scheduled retail visitors.
+  const tomorrow=futureDay(state.day,1)
+  const now=Math.round(state.hour*60),start=config.retail.time.startMinute,end=config.retail.time.endMinute
+  if(controlled){
+   const selected=state.selectedLocationId,locations=state.locations??(state.location?[state.location]:[])
+   for(const loc of locations){
+    const rule=loc.automation,marker=loc.lastManualSale
+    if(rule?.enabled&&rule.hour===state.hour&&rule.lastCheckedDay!==state.day&&!(marker?.day===state.day&&marker.hour===state.hour)){
+     select(state,loc);checkAutoOrder(state,selectedConfig(config,loc))
+    }
+   }
+   state.location=locations.find(loc=>loc.id===selected)??null;state.selectedLocationId=selected
+  }
+  if(controlled&&now>=start&&now<end){
+   const selected=state.selectedLocationId
+   scheduleVisits(state,config,{customers,fromMinute:now-1})
+   for(const visit of state.visitors??[])if(visit.day===state.day&&visit.minute===now&&visit.status==='scheduled')processVisit(state,config,visit,true)
+   state.location=(state.locations??[]).find(loc=>loc.id===selected)??null;state.selectedLocationId=selected
+  }
+  const remaining=(tomorrow-state.day)*1440+Math.round(config.arrivalHour*60)-Math.round(state.hour*60)
+  if(!Number.isSafeInteger(remaining)||remaining<0)throw new Error('Проверьте время поставки')
+  for(let left=remaining;left>0;){const untilMidnight=1440-Math.round(state.hour*60);const step=Math.min(left,60,untilMidnight);advanceMinutes(state,config,step,controlled&&state.day<tomorrow?customers:undefined);left-=step;yield}
+  return
+ }
  const tomorrow=futureDay(state.day,1)
  const locations=state.locations??(state.location?[state.location]:[])
  const selected=state.selectedLocationId,day=state.day,hour=state.hour
- const saleTime=Math.max(hour,config.tradeStart??10)
+ const saleTime=Math.max(hour,tradingHours(config).start)
  const events:{hour:number;kind:'check'|'sales';loc:Location}[]=[]
  for(const loc of locations){
   const rule=loc.automation,marker=loc.lastManualSale
   const saleAlreadyStarted=marker?.day===day&&marker.hour===hour
   if(rule?.enabled&&(rule.hour>hour||(rule.hour===hour&&!saleAlreadyStarted))&&rule.lastCheckedDay!==day)events.push({hour:rule.hour,kind:'check',loc})
-  if(customers>0&&saleTime<(config.tradeEnd??18))events.push({hour:saleTime,kind:'sales',loc})
+  if(customers>0&&saleTime<tradingHours(config).end)events.push({hour:saleTime,kind:'sales',loc})
  }
  events.sort((a,b)=>a.hour-b.hour||(a.kind===b.kind?0:a.kind==='check'?-1:1))
  for(const event of events){
@@ -43,19 +89,62 @@ export function* advanceDaySteps(state:GameState,config:GameConfig,customers=0):
  early.sort((a,b)=>a.automation!.hour-b.automation!.hour)
  for(const loc of early){select(state,loc);state.hour=loc.automation!.hour;checkAutoOrder(state,selectedConfig(config,loc))}
  state.hour=config.arrivalHour
- for(const loc of locations){select(state,loc);receiveDeliveries(state)}
+ for(const loc of locations){select(state,loc);receiveDeliveries(state);if(config.arrivalHour===tradingHours(config).start)applyMarkups(loc)}
  for(const loc of locations)if(loc.automation?.enabled&&loc.automation.hour===config.arrivalHour){select(state,loc);checkAutoOrder(state,selectedConfig(config,loc))}
  state.location=locations.find(loc=>loc.id===selected)??null;state.selectedLocationId=selected;state.day=tomorrow;state.hour=config.arrivalHour
  yield
 }
-export function advanceDay(state:GameState,config:GameConfig,customers=0):void {for(const _ of advanceDaySteps(state,config,customers)){/* exhaust same timeline */}}
+export function advanceDay(state:GameState,config:GameConfig,customers=0,controlled=false):void {for(const _ of advanceDaySteps(state,config,customers,controlled)){/* exhaust same timeline */}}
 export function startTradingDay(state:GameState,config:GameConfig):void {
- const target=config.tradeStart??10
+ const target=tradingHours(config).start
  if(state.hour>=target)throw new Error('Торговый день уже начался')
+ if(config.retail){advanceMinutes(state,config,Math.round((target-state.hour)*60));return}
  const selected=state.selectedLocationId,initialHour=state.hour
  const locations=state.locations??(state.location?[state.location]:[])
  const due=locations.filter(loc=>loc.automation?.enabled&&loc.automation.hour>=initialHour&&loc.automation.hour<=target&&loc.automation.lastCheckedDay!==state.day)
  due.sort((a,b)=>a.automation!.hour-b.automation!.hour)
  for(const loc of due){select(state,loc);state.hour=loc.automation!.hour;checkAutoOrder(state,selectedConfig(config,loc))}
  state.location=locations.find(loc=>loc.id===selected)??null;state.selectedLocationId=selected;state.hour=target
+ for(const loc of locations)applyMarkups(loc)
 }
+
+/** Process each crossed minute exactly once. Economic events happen at their clock boundaries. */
+export function advanceMinutes(state:GameState,config:GameConfig,minutes:number,controlledCustomers?:number):void {
+ if(!Number.isSafeInteger(minutes)||minutes<0||!Number.isSafeInteger(state.day*1440+Math.round(state.hour*60)+minutes))throw new Error('Проверьте время')
+ const retail=config.retail;if(!retail)throw new Error('Симуляция времени не настроена')
+ const locations=state.locations??(state.location?[state.location]:[])
+ const selected=state.selectedLocationId
+ let currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id)),visitIndex=0
+ for(let i=0;i<minutes;i++){
+  let minute=Math.round(state.hour*60)+1
+  if(minute>=1440){state.day=futureDay(state.day,1);minute=0;currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));visitIndex=0}
+  state.hour=minute/60
+  if(minute===retail.time.startMinute){
+   for(const loc of locations){select(state,loc);receiveDeliveries(state);applyMarkups(loc)}
+   scheduleVisits(state,config,controlledCustomers===undefined?undefined:{customers:controlledCustomers,fromMinute:minute})
+   currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));visitIndex=0
+  }
+  for(const loc of locations){
+   const rule=loc.automation
+   if(rule?.enabled&&Math.round(rule.hour*60)===minute&&rule.lastCheckedDay!==state.day){select(state,loc);checkAutoOrder(state,selectedConfig(config,loc))}
+  }
+  while(visitIndex<currentVisits.length&&currentVisits[visitIndex]!.minute<minute)visitIndex++
+  while(visitIndex<currentVisits.length&&currentVisits[visitIndex]!.minute===minute){
+   const visit=currentVisits[visitIndex++]!
+   processVisit(state,config,visit,controlledCustomers!==undefined)
+  }
+  if(minute===retail.time.endMinute)for(const loc of locations){select(state,loc);closeExpenses(state,{...selectedConfig(config,loc),random:()=>randomValue(state)});updatePopularity(loc,config)}
+  state.eventCursor=state.day*1440+minute
+ }
+ state.location=locations.find(loc=>loc.id===selected)??null;state.selectedLocationId=selected
+}
+
+/** Advance to the configured morning on the target date via the same event path as ticks. */
+export function* advanceDaysSteps(state:GameState,config:GameConfig,days:number):Generator<void> {
+ if(!Number.isSafeInteger(days)||days<1||!config.retail)throw new Error('Проверьте количество дней')
+ const targetDay=futureDay(state.day,days)
+ const minutes=(targetDay-state.day)*1440+config.retail.time.initialMinute-Math.round(state.hour*60)
+ if(!Number.isSafeInteger(minutes)||minutes<0)throw new Error('Игровая дата выходит за безопасный диапазон')
+ for(let left=minutes;left>0;){const step=Math.min(left,1440);advanceMinutes(state,config,step);left-=step;yield}
+}
+export function advanceDays(state:GameState,config:GameConfig,days:number):void {for(const _ of advanceDaysSteps(state,config,days)){/* same event timeline */}}
