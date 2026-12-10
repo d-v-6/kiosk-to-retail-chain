@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "quasar dev -m spa",
     "build": "quasar build -m spa",
-    "serve": "node ./node_modules/@quasar/cli/bin/quasar.js serve dist/spa --hostname 127.0.0.1",
+    "serve": "quasar serve",
     "typecheck": "quasar prepare && vue-tsc --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test"
