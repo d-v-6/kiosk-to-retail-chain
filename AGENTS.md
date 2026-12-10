@@ -10,7 +10,7 @@
 - Preserve every existing operation, calculation (including forecasts), state transition, save, and game rule. Keep game-core and persistence logic intact.
 - Check desktop and phone layouts, including short viewports, page overflow, reachability of all actions, Escape, keyboard focus return, rejected actions, and reload recovery. Adapt browser tests without weakening their guarantees; update visual baselines deliberately with an explanation.
 - Run the standard typecheck, production build, complete Vitest and Playwright suites, and targeted HUD checks.
-- To preview the built SPA, run `npm run build` if needed, then `npm run serve`. Use the project’s Quasar CLI script for manual and agent previews. Do not start a Python HTTP server or another ad hoc static server for `dist/spa`.
+- To preview the built SPA, run `pnpm run build` if needed, then `pnpm run serve`. Use the project’s Quasar CLI script for manual and agent previews. Do not start a Python HTTP server or another ad hoc static server for `dist/spa`.
 - Use only an isolated loopback production preview and a clean browser context. Do not touch the user's preview server, tabs, profile, or saves.
 
 These project implementation instructions do not replace the user's instructions or personal assistant rules.

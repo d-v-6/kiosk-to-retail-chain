@@ -4,26 +4,26 @@
 
 ## Запуск
 
-Нужны Node.js 24 и npm. Зависимости и браузерные тесты устанавливаются локально; платные сервисы и ключи не нужны.
+Нужны Node.js 24 и Corepack (или pnpm 11.28.12). Активируйте Corepack командой `corepack enable` либо запускайте команды через `corepack pnpm`. Зависимости и браузерные тесты устанавливаются локально; платные сервисы и ключи не нужны.
 
 ```sh
-npm ci
-npm run build
-npm run serve
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run serve
 ```
 
-Откройте `http://127.0.0.1:4000` в браузере. `npm run serve` раздаёт уже собранный `dist/spa` через Quasar CLI только на этом компьютере. После изменения исходников заново выполните `npm run build`. Для разработки с автообновлением используйте `npm run dev`.
+Откройте `http://127.0.0.1:4000` в браузере. `pnpm run serve` раздаёт уже собранный `dist/spa` через Quasar CLI только на этом компьютере. После изменения исходников заново выполните `pnpm run build`. Для разработки с автообновлением используйте `pnpm run dev`.
 
 Проверки:
 
 ```sh
-npm run typecheck
-npm test
-npx playwright install chromium
-npm run test:browser
+pnpm run typecheck
+pnpm test
+pnpm exec playwright install chromium
+pnpm run test:browser
 ```
 
-Браузерный тест использует собранный `dist/spa`, поэтому перед ним нужен `npm run build`. Проверены Chromium и ширины 390 и 1440 пикселей; другие браузеры отдельно не проверялись.
+Браузерный тест использует собранный `dist/spa`, поэтому перед ним нужен `pnpm run build`. Проверены Chromium и ширины 390 и 1440 пикселей; другие браузеры отдельно не проверялись.
 
 ## Одноэкранный HUD
 

@@ -60,7 +60,7 @@ No bespoke standard-control styling or dialog lifecycle implementation is planne
 - Explicitly check Esc dismissal, focus entering/staying/returning, draft retention after dismiss/reopen, internal dialog scroll, and no document/body horizontal or vertical overflow before/after each dialog.
 - Viewports: desktop `1440×900`, phone touch `390×844`, short phone `390×568`, landscape/short desktop `844×390`, minimum-width/short layout `320×568`. Keep the existing real browser zoom 200% scenario, adapted to dialogs.
 - Capture intentional new start/trade screenshots for the existing visual baselines; compare old and new artifacts and record the reason (scene dominates, HUD replaces long page, dialog forms). Keep exact pixel comparison; do not broaden thresholds.
-- Run `npm run typecheck`, `npm run build`, complete `npm test` and complete `npm run test:browser`, plus HUD-specific tests. Use a distinct `RETAIL_TEST_PORT` on loopback with `reuseExistingServer: false`; Playwright creates clean contexts. Any manual preview is a separate production build and isolated origin/context.
+- Run `pnpm run typecheck`, `pnpm run build`, complete `pnpm test` and complete `pnpm run test:browser`, plus HUD-specific tests. Use a distinct `RETAIL_TEST_PORT` on loopback with `reuseExistingServer: false`; Playwright creates clean contexts. Any manual preview is a separate production build and isolated origin/context.
 - After implementation, the coordinator requests the installed `reviewer` only for Quasar-first compliance, logic boundaries and feature preservation. This sole executor fixes confirmed findings and reruns the standard checks, then creates the local HUD commit. No QA Expert, merge, push or publication.
 
 ## Review gate
