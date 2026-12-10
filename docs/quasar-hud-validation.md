@@ -63,3 +63,7 @@ Only the two existing trading baselines were regenerated: `trade-1440-darwin.png
 ## Review gate
 
 The coordinator's installed `reviewer` completed the requested Quasar-first, logic-boundary and feature-preservation review with no confirmed findings. Its independent browser subset passed 13/13. The sole frontend executor completed the implementation and standard checks. No merge, push or publication.
+
+### SVG-only integration visual baselines
+
+The trade screenshots were reviewed and regenerated after the SVG-only change: the previous baselines depicted the removed legacy scene. Both 1440×900 and 390×900 captures retain the same trade state and HUD, with the polished SVG kiosk replacing the old drawing. They were captured on macOS ARM with Chromium 151.0.7922.34 (Playwright browser revision 1234); the configured revision 1255 could not be downloaded because the download timed out. Visual comparisons on a different Chromium revision may differ and should be reviewed before updating these baselines again. The 320×400 layout was also inspected separately after changing the narrow, short HUD to three columns.

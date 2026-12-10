@@ -11,7 +11,7 @@ async function noPageOverflow(page: import('@playwright/test').Page) {
   expect(dimensions[3]).toBeLessThanOrEqual(dimensions[5]!)
 }
 
-for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:390,height:568},{width:844,height:390},{width:320,height:568}]) {
+for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:390,height:568},{width:844,height:390},{width:320,height:568},{width:320,height:400}]) {
   test(`HUD fits ${viewport.width}×${viewport.height}; all dialogs, Escape and focus return`, async ({page},testInfo) => {
     await page.setViewportSize(viewport)
     await setup(page)
@@ -95,4 +95,26 @@ test('journal keyboard pagination keeps its dialog open across disabled button b
       expect(await page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement) || document.activeElement===document.body)).toBe(true)
     }
   }
+})
+
+test('short narrow HUD labels fit within their buttons', async ({page}) => {
+  await page.setViewportSize({width:320,height:400})
+  await setup(page)
+  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  const buttons = page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button')
+  await expect(buttons).toHaveCount(6)
+  for (const button of await buttons.all()) {
+    const dimensions = await button.evaluate(el => {
+      const buttonBox = el.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(el.querySelector('.q-btn__content')!)
+      const labelBox = range.getBoundingClientRect()
+      return { buttonLeft: buttonBox.left, buttonRight: buttonBox.right, buttonTop: buttonBox.top, buttonBottom: buttonBox.bottom, labelLeft: labelBox.left, labelRight: labelBox.right, labelTop: labelBox.top, labelBottom: labelBox.bottom }
+    })
+    expect(dimensions.labelLeft).toBeGreaterThanOrEqual(dimensions.buttonLeft - 0.5)
+    expect(dimensions.labelRight).toBeLessThanOrEqual(dimensions.buttonRight + 0.5)
+    expect(dimensions.labelTop).toBeGreaterThanOrEqual(dimensions.buttonTop - 0.5)
+    expect(dimensions.labelBottom).toBeLessThanOrEqual(dimensions.buttonBottom + 0.5)
+  }
+  await noPageOverflow(page)
 })
