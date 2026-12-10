@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "quasar dev -m spa",
     "build": "quasar build -m spa",
+    "serve": "node ./node_modules/@quasar/cli/bin/quasar.js serve dist/spa --hostname 127.0.0.1",
     "typecheck": "quasar prepare && vue-tsc --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test"
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@quasar/app-vite": "3.10.4",
+    "@quasar/cli": "5.0.10",
     "fake-indexeddb": "6.2.9",
     "typescript": "5.9.3",
     "vitest": "5.1.2",

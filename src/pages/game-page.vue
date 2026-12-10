@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { useRoute, useRouter } from 'vue-router'
 import { GameService } from '../app/game-service'
 import { periodSummary } from '../game-core/period-summary'
 import { earliestDeliveryDay } from '../game-core/delivery-date'
@@ -11,7 +10,6 @@ import type { Action } from '../game-core/actions'
 import { IndexedDbRepository } from '../persistence/indexed-db-repository'
 import ActionFeedback from '../components/action-feedback.vue'
 import type { FeedbackMap } from '../components/action-feedback'
-import StoreScene from '../components/store-scene.vue'
 import SvgStoreScene from '../components/svg-store-scene.vue'
 import { saleAfterCommit, type CommittedSale } from '../components/scene-presentation'
 import DemandExplanation from '../components/demand-explanation.vue'
@@ -24,13 +22,7 @@ const config = testFixture ?? demoConfig
 const service = new GameService(new IndexedDbRepository(), config)
 const currentLevel = computed(() => levelDescriptor(config, state.value?.location?.level ?? 'kiosk'))
 const $q = useQuasar()
-const route = useRoute(), router = useRouter()
-const sceneAdapter = computed(() => route.query.scene === 'svg' ? 'svg' : 'html')
 const committedSale = ref<CommittedSale | null>(null)
-function selectScene(value: 'html' | 'svg') {
-  committedSale.value = null
-  void router.replace({ query: { ...route.query, scene: value }, hash: route.hash })
-}
 const tradeDialog = ref(false), settingsDialog = ref(false), automationDialog = ref(false), demandDialog = ref(false), reportDialog = ref(false), journalDialog = ref(false)
 const compactDialog = computed(() => $q.screen.lt.sm || $q.screen.height < 600)
 const locationOptions = computed(() => state.value?.locations?.map(loc => ({label: `${loc.name} · ${levelDescriptor(config, loc.level ?? 'kiosk').name}`, value: loc.id})) ?? [])
@@ -122,11 +114,11 @@ onMounted(initialize)
           <div v-if="state.location" class="row items-center q-mt-sm no-wrap">
             <q-select class="col" dense outlined label="Выбранная точка" :model-value="state.selectedLocationId" :options="locationOptions" emit-value map-options :disable="busy" @update:model-value="id => run({type:'select-location',id},'Точка выбрана')" />
           </div>
-          <component :is="sceneAdapter === 'svg' ? SvgStoreScene : StoreScene" class="col q-my-sm" :state="state" :notice="notice" :config="config" v-bind="sceneAdapter === 'svg' ? {sale:committedSale} : {}">
+          <SvgStoreScene class="col q-my-sm" :state="state" :notice="notice" :config="config" :sale="committedSale">
             <template v-if="!state.location" #opening>
               <q-card flat class="q-pa-md opening-card"><p class="q-mb-sm">Стоимость открытия — {{ config.openingCost }}. Новая касса будет пустой.</p><q-btn id="open-location" label="Открыть ларёк" color="primary" :disable="busy" @click="run({type:'open'},'Ларёк открыт. Пополните кассу.')" /><action-feedback id="open-feedback" :feedback="feedback.open" :pending="activeArea === 'open'" /></q-card>
             </template>
-          </component>
+          </SvgStoreScene>
           <nav v-if="state.location" aria-label="Действия магазина" class="hud-actions">
             <q-btn id="trade-launcher" label="Торговля" color="primary" no-caps @click="tradeDialog = true" />
             <q-btn label="Настройки" color="primary" outline no-caps @click="settingsDialog = true" />
@@ -171,7 +163,7 @@ onMounted(initialize)
               </q-card-section>
             </q-card>
           </q-dialog>
-          <location-growth v-if="state.location" v-model="settingsDialog" :state="state" :busy="busy" :config="config" :feedback="feedback" :active-area="activeArea" :scene-adapter="sceneAdapter" @scene-change="selectScene" @action="run" />
+          <location-growth v-if="state.location" v-model="settingsDialog" :state="state" :busy="busy" :config="config" :feedback="feedback" :active-area="activeArea" @action="run" />
           <order-automation v-if="state.location" v-model="automationDialog" :key="state.selectedLocationId ?? ''" :state="state" :busy="busy" :feedback="feedback" :active-area="activeArea" @action="run" />
           <demand-explanation v-if="state.location" v-model="demandDialog" :state="state" :busy="busy" :config="config" :feedback="feedback" :active-area="activeArea" @action="run" />
           <journal-table v-model="journalDialog" :state="state" />

@@ -89,7 +89,7 @@ const status = computed(() => {
 const visibleSale = ref<CommittedSale | null>(null)
 let saleTimer: ReturnType<typeof setTimeout> | undefined
 function clearSale() { clearTimeout(saleTimer); visibleSale.value = null }
-// Deliberately not immediate: mounting or switching adapters never replays a sale.
+// Deliberately not immediate: mounting never replays a sale.
 watch(() => props.sale, sale => {
   clearSale()
   if (sale && sale.locationId === props.state.selectedLocationId) {
@@ -101,7 +101,7 @@ watch(() => props.state.selectedLocationId, clearSale)
 onBeforeUnmount(clearSale)
 </script>
 <template>
-  <section class="svg-store-scene rounded-borders" :class="{ 'svg-scene-compact': compactCopy, 'svg-scene-empty': !state.location }" data-testid="store-scene" data-scene-adapter="svg" aria-labelledby="scene-title">
+  <section class="svg-store-scene rounded-borders" :class="{ 'svg-scene-compact': compactCopy, 'svg-scene-empty': !state.location }" data-testid="store-scene" aria-labelledby="scene-title">
     <div ref="copy" class="svg-scene-copy q-pa-md" :style="copyLayout">
       <div class="row items-center q-gutter-sm"><h2 id="scene-title" class="text-h6 text-weight-bold q-ma-none">{{ state.location ? state.location.name : 'Место для первого ларька' }}</h2><q-badge role="generic" color="teal-9" data-testid="scene-level">{{ !state.location ? 'Точка ещё не открыта' : descriptor.name }}</q-badge><q-badge v-if="locationCount > 1" role="generic" color="teal-1" text-color="teal-10" data-testid="scene-network">Сеть · {{ locationCount }} {{ locationCount < 5 ? 'точки' : 'точек' }}</q-badge></div>
       <p v-if="state.location" class="text-caption q-mt-xs q-mb-xs svg-scene-description">{{ descriptor.description }}</p><p class="text-body2 q-mt-xs q-mb-none" data-testid="scene-status">{{ status }}</p>
