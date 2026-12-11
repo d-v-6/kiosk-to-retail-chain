@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { applyAction, applyActionCooperatively } from '../../src/game-core/actions'
+import { GameService } from '../../src/app/game-service'
+import { applyAction, applyActionCooperatively, type Action } from '../../src/game-core/actions'
 import { preliminaryRetailConfig, type GameConfig } from '../../src/game-core/game-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import { testConfig } from './test-config'
@@ -16,6 +17,22 @@ function minute(state: GameState, count: number, config: GameConfig): GameState 
 }
 function days(state: GameState, count: number, config: GameConfig): GameState {
   return applyAction(state, { type: 'advance-days', days: count }, config)
+}
+function absoluteAction(day:number, minute:number):Action {
+  return { type:'advance-to', day, minute } as unknown as Action
+}
+const clockMinute = (state:GameState) => (state as GameState & { minute?:number }).minute
+interface VisitResult {
+  outcome:'purchase'|'unavailable'|'no-demand'
+  items:{ productId:string|null; name:string; requested:number; sold:number; unfulfilled:number; unitPrice:number; amount:number }[]
+  amount:number
+  entryIds:string[]
+}
+function visitResult(state:GameState, id:string):VisitResult {
+  const visit = state.visitors!.find(item => item.id === id) as NonNullable<GameState['visitors']>[number] & { result?:VisitResult }
+  expect(visit, `визит ${id}`).toBeDefined()
+  expect(visit.result, `зафиксированный результат ${id}`).toBeDefined()
+  return visit.result!
 }
 function prepared(config: GameConfig): GameState {
   let state = newGame(10000, { initialMinute: 510, randomSeed: 98765 })
@@ -35,12 +52,14 @@ function prepared(config: GameConfig): GameState {
 function economicSnapshot(state: GameState): unknown {
   const result = structuredClone(state)
   const identities = new Map<string, string>()
+  result.entries.forEach((entry,index) => identities.set(entry.id, `entry:${index}`))
   for (const location of result.locations ?? []) {
     location.orders.forEach((order, index) => identities.set(order.id, `order:${location.id}:${index}`))
     location.accruals?.forEach((expense, index) => identities.set(expense.id, `expense:${location.id}:${index}`))
   }
   const json = JSON.stringify(result, (key, value: unknown) => {
     if (key === 'revision') return undefined
+    if (typeof value === 'string' && identities.has(value)) return identities.get(value)
     if (key === 'id' && typeof value === 'string') {
       if (identities.has(value)) return identities.get(value)
       if (/^\d{12}-\d{8}$/.test(value)) return undefined
@@ -55,7 +74,250 @@ function economicSnapshot(state: GameState): unknown {
   return JSON.parse(json) as unknown
 }
 
+/** Commits may change ledger ID prefixes; validate real cross-links before
+ * replacing only result.entryIds with their position in this state's journal. */
+function visitorsWithLedgerReferences(state:GameState) {
+  const entries = new Map(state.entries.map((entry,index) => [entry.id, { entry, index }]))
+  expect(entries.size).toBe(state.entries.length)
+  return state.visitors?.map(visit => {
+    const copy = structuredClone(visit)
+    if (!copy.result) return copy
+    expect(copy.result.entryIds).toEqual(state.entries.filter(entry => entry.visitId === visit.id).map(entry => entry.id))
+    copy.result.entryIds = copy.result.entryIds.map(id => {
+      const linked = entries.get(id)
+      expect(linked, `существующая запись ${id} визита ${visit.id}`).toBeDefined()
+      expect(linked!.entry).toMatchObject({ kind:'Продажа', visitId:visit.id, locationId:visit.locationId, day:visit.day })
+      expect(linked!.entry.hour).toBe(visit.minute / 60)
+      return `entry:${linked!.index}`
+    })
+    return copy
+  })
+}
+
 describe('единая временная шкала', () => {
+  it('commit hook вызывается один раз непосредственно перед save, публикация ждёт save и не отменяется после его начала', async () => {
+    const config = settings()
+    let persisted = prepared(config)
+    const events:string[] = []
+    let enterSave!:()=>void, finishSave!:()=>void
+    const entered = new Promise<void>(resolve => { enterSave = resolve })
+    const gate = new Promise<void>(resolve => { finishSave = resolve })
+    const service = new GameService({
+      load:async () => structuredClone(persisted),
+      save:async (next, expected) => {
+        events.push('save:start')
+        expect(expected).toBe(persisted.revision)
+        enterSave()
+        await gate
+        persisted = structuredClone(next)
+        events.push('save:resolved')
+      },
+    }, config)
+    const before = structuredClone(await service.initialize())
+    const storedBefore = structuredClone(persisted)
+    const controller = new AbortController()
+    let hooks = 0
+    const operation = service.dispatch(absoluteAction(2, 870), controller.signal, () => {
+      hooks++
+      events.push('hook')
+      void Promise.resolve().then(() => { events.push('hook:microtask') })
+    })
+    await entered
+    expect(hooks).toBe(1)
+    expect(events.slice(0, 3)).toEqual(['hook','save:start','hook:microtask'])
+    expect(service.state).toEqual(before)
+    expect(persisted).toEqual(storedBefore)
+    controller.abort()
+    finishSave()
+    const result = await operation
+    expect(hooks).toBe(1)
+    expect(events).toEqual(['hook','save:start','hook:microtask','save:resolved'])
+    expect(result).toEqual(applyAction(before, absoluteAction(2, 870), config))
+    expect(service.state).toEqual(result)
+    expect(persisted).toEqual(result)
+  })
+
+  it.each(['pre-abort','result-validation'] as const)('commit hook и save не вызываются при %s', async failure => {
+    const config = settings()
+    let persisted = prepared(config), writes = 0, hooks = 0
+    const service = new GameService({
+      load:async () => structuredClone(persisted),
+      save:async next => { writes++; persisted = structuredClone(next) },
+    }, config)
+    await service.initialize()
+    const storedBefore = structuredClone(persisted)
+    const controller = new AbortController()
+    if (failure === 'pre-abort') controller.abort()
+    else {
+      // Corrupt only the in-memory input so the service's post-action state
+      // validator fails; the repository still contains its valid snapshot.
+      service.state!.owner = NaN
+    }
+    const before = structuredClone(service.state)
+    await expect(service.dispatch(absoluteAction(0, 511), controller.signal, () => { hooks++ })).rejects.toThrow()
+    expect(hooks).toBe(0)
+    expect(writes).toBe(0)
+    expect(service.state).toEqual(before)
+    expect(persisted).toEqual(storedBefore)
+  })
+
+  it('ошибка save после commit hook не публикует результат; повтор использует прежнюю ревизию и вызывает hook один раз', async () => {
+    const config = settings()
+    let persisted = prepared(config), attempts = 0, hooks = 0
+    const service = new GameService({
+      load:async () => structuredClone(persisted),
+      save:async (next, expected) => {
+        attempts++
+        expect(expected).toBe(persisted.revision)
+        if (attempts === 1) throw new Error('Не удалось сохранить игру')
+        persisted = structuredClone(next)
+      },
+    }, config)
+    const before = structuredClone(await service.initialize()), storedBefore = structuredClone(persisted)
+    const hook = () => { hooks++ }
+    await expect(service.dispatch(absoluteAction(0, 511), undefined, hook)).rejects.toThrow('Не удалось сохранить игру')
+    expect([hooks, attempts]).toEqual([1,1])
+    expect(service.state).toEqual(before)
+    expect(persisted).toEqual(storedBefore)
+    const recovered = await service.dispatch(absoluteAction(0, 511), undefined, hook)
+    expect([hooks, attempts]).toEqual([2,2])
+    expect(recovered.revision).toBe(before.revision + 1)
+    expect(clockMinute(recovered)).toBe(511)
+    expect(service.state).toEqual(recovered)
+    expect(persisted).toEqual(recovered)
+  })
+
+  it.each(['throw','abort'] as const)('commit hook %s перед началом save сохраняет прежнее состояние и не вызывает repository.save', async failure => {
+    const config = settings()
+    let persisted = prepared(config), hooks = 0, writes = 0
+    const service = new GameService({
+      load:async () => structuredClone(persisted),
+      save:async next => { writes++; persisted = structuredClone(next) },
+    }, config)
+    const before = structuredClone(await service.initialize()), storedBefore = structuredClone(persisted)
+    const controller = new AbortController()
+    const operation = service.dispatch(absoluteAction(0, 511), controller.signal, () => {
+      hooks++
+      if (failure === 'throw') throw new Error('Ошибка callback')
+      controller.abort()
+    })
+    if (failure === 'abort') await expect(operation).rejects.toMatchObject({ name:'AbortError' })
+    else await expect(operation).rejects.toThrow('Ошибка callback')
+    expect([hooks, writes]).toEqual([1,0])
+    expect(service.state).toEqual(before)
+    expect(persisted).toEqual(storedBefore)
+  })
+
+  it('абсолютная цель выбирает произвольный будущий момент, включая день0 и переход суток', () => {
+    const config = settings(), initial = prepared(config), before = structuredClone(initial)
+    expect(clockMinute(initial)).toBe(510)
+    const today = applyAction(initial, absoluteAction(0, 541), config)
+    expect([today.day, clockMinute(today), today.hour]).toEqual([0, 541, 541 / 60])
+    expect(economicSnapshot(today)).toEqual(economicSnapshot(minute(initial, 31, config)))
+    const future = applyAction(initial, absoluteAction(2, 870), config)
+    expect([future.day, clockMinute(future), future.hour]).toEqual([2, 870, 14.5])
+    expect(economicSnapshot(future)).toEqual(economicSnapshot(minute(initial, 3240, config)))
+    expect(initial).toEqual(before)
+    const midnight = applyAction(newGame(1000, { initialMinute:1439, randomSeed:1 }), absoluteAction(1, 0), config)
+    expect([midnight.day, clockMinute(midnight), midnight.hour, midnight.eventCursor]).toEqual([1, 0, 0, 1440])
+  })
+
+  it.each([
+    { day:0, minute:510 }, { day:0, minute:509 }, { day:-1, minute:600 },
+    { day:0.5, minute:600 }, { day:NaN, minute:600 }, { day:1, minute:-1 },
+    { day:1, minute:1440 }, { day:1, minute:540.5 }, { day:1, minute:Infinity },
+    { day:Number.MAX_SAFE_INTEGER, minute:0 },
+  ])('абсолютная неверная/небудущая цель $day:$minute отклоняется без ревизии и частичных событий', target => {
+    const config = settings(), initial = prepared(config), before = structuredClone(initial)
+    expect(() => applyAction(initial, absoluteAction(target.day, target.minute), config)).toThrow()
+    expect(initial).toEqual(before)
+  })
+
+  it('одноминутные визиты разных точек сохраняют purchase/unavailable и точную связь с продажами', () => {
+    const config = settings()
+    config.expenses = { kiosk:[], store:[] }
+    config.retail!.customersPerDay = { kiosk:0, store:0 }
+    config.retail!.products.forEach((product,index) => { product.demand = index === 0 ? 1 : 0; product.priceSensitivity = 0 })
+    let initial = newGame(1000, { initialMinute:510, randomSeed:1 })
+    for (let index = 0; index < 2; index++) {
+      initial = applyAction(initial, { type:'open' }, config)
+      initial = applyAction(initial, { type:'transfer', direction:'in', amount:100 }, config)
+      initial.location!.products![0]!.lots = [{ quantity:1, price:5 }]
+      initial.location!.products![0]!.futureMarkup = 0
+    }
+    initial = minute(initial, 30, config)
+    initial = applyAction(initial, { type:'select-location', id:'location-1' }, config)
+    initial.visitors = [
+      { id:'b', locationId:'location-1', day:0, minute:541, status:'scheduled' },
+      { id:'c', locationId:'location-2', day:0, minute:541, status:'scheduled' },
+      { id:'a', locationId:'location-1', day:0, minute:541, status:'scheduled' },
+      { id:'future', locationId:'location-1', day:0, minute:542, status:'scheduled' },
+    ]
+    const before = structuredClone(initial)
+    const completed = minute(initial, 1, config)
+    expect(initial).toEqual(before)
+    expect(completed.selectedLocationId).toBe('location-1')
+    for (const id of ['a','b','c']) expect(completed.visitors!.find(visit => visit.id === id)).toMatchObject({ day:0, minute:541, status:'completed' })
+    expect(visitResult(completed, 'a')).toMatchObject({ outcome:'purchase', amount:5, items:[{ productId:'water', name:'Вода', requested:1, sold:1, unfulfilled:0, unitPrice:5, amount:5 }] })
+    expect(visitResult(completed, 'b')).toEqual({ outcome:'unavailable', amount:0, entryIds:[], items:[{ productId:'water', name:'Вода', requested:1, sold:0, unfulfilled:1, unitPrice:5, amount:0 }] })
+    expect(visitResult(completed, 'c')).toMatchObject({ outcome:'purchase', amount:5 })
+    expect(completed.locations!.map(location => location.cash)).toEqual([105,105])
+    expect(completed.locations![0]!.products![0]!.demand).toContainEqual({ day:0, sold:1, unfulfilled:1 })
+    expect(completed.locations!.map(location => location.popularity)).toEqual(before.locations!.map(location => location.popularity))
+    const sales = completed.entries.slice(initial.entries.length)
+    expect(sales).toHaveLength(2)
+    for (const id of ['a','c']) {
+      const entries = sales.filter(entry => (entry as typeof entry & { visitId?:string }).visitId === id)
+      expect(entries).toHaveLength(1)
+      expect(visitResult(completed, id).entryIds).toEqual(entries.map(entry => entry.id))
+      expect(entries[0]!.locationId).toBe(id === 'a' ? 'location-1' : 'location-2')
+    }
+    expect((completed.visitors!.find(visit => visit.id === 'future') as { result?:VisitResult }).result).toBeUndefined()
+    const reloaded = minute(JSON.parse(JSON.stringify(completed)) as GameState, 0, config)
+    expect(reloaded.entries).toEqual(completed.entries)
+    expect(reloaded.visitors).toEqual(completed.visitors)
+    expect(clockMinute(reloaded)).toBe(541)
+  })
+
+  it('частичная покупка остаётся purchase, no-demand не придумывает товары, legacy completed не replay', () => {
+    const config = settings()
+    config.retail!.customersPerDay = { kiosk:0, store:0 }
+    config.retail!.maxUnitsPerProduct = 3
+    config.retail!.products.forEach((product,index) => { product.demand = index === 0 ? 1 : 0; product.priceSensitivity = 0 })
+    let initial = applyAction(newGame(1000, { initialMinute:510, randomSeed:1 }), { type:'open' }, config)
+    initial.location!.products![0]!.lots = [{ quantity:1, price:5 }]
+    initial.location!.products![0]!.futureMarkup = 0
+    initial = minute(initial, 30, config)
+    initial.randomState = 1
+    initial.visitors = [{ id:'partial', locationId:initial.location!.id!, day:0, minute:541, status:'scheduled' }]
+    const partial = minute(initial, 1, config)
+    expect(visitResult(partial, 'partial')).toMatchObject({ outcome:'purchase', amount:5, items:[{ requested:2, sold:1, unfulfilled:1, amount:5 }] })
+    const quiet = structuredClone(initial)
+    config.retail!.products.forEach(product => { product.demand = 0 })
+    quiet.visitors = [{ id:'quiet', locationId:quiet.location!.id!, day:0, minute:541, status:'scheduled' }, { id:'legacy-completed', locationId:quiet.location!.id!, day:0, minute:540, status:'completed' }]
+    const beforeEntries = structuredClone(quiet.entries)
+    const noDemand = minute(quiet, 1, config)
+    expect(visitResult(noDemand, 'quiet')).toEqual({ outcome:'no-demand', items:[], amount:0, entryIds:[] })
+    expect(noDemand.entries).toEqual(beforeEntries)
+    expect((noDemand.visitors!.find(visit => visit.id === 'legacy-completed') as { result?:VisitResult }).result).toBeUndefined()
+  })
+
+  it('абсолютная кооперативная перемотка уступает event loop, совпадает с sync и отменяется до публикации', async () => {
+    const config = settings(), initial = prepared(config), before = structuredClone(initial)
+    const action = absoluteAction(2, 870), events:string[] = []
+    const timer = new Promise<void>(resolve => setTimeout(() => { events.push('timer'); resolve() }, 0))
+    const result = await applyActionCooperatively(initial, action, config)
+    events.push('complete'); await timer
+    expect(events).toEqual(['timer','complete'])
+    expect(result).toEqual(applyAction(initial, action, config))
+    expect(initial).toEqual(before)
+    const controller = new AbortController()
+    const abort = setTimeout(() => controller.abort(), 0)
+    try { await expect(applyActionCooperatively(initial, absoluteAction(30, 510), config, controller.signal)).rejects.toMatchObject({ name:'AbortError' }) }
+    finally { clearTimeout(abort) }
+    expect(initial).toEqual(before)
+  })
+
   it('даёт одинаковую экономику и журнал при минутных тиках и двухдневной перемотке', () => {
     const config = settings(), initial = prepared(config)
     let ticking = structuredClone(initial)
@@ -79,7 +341,8 @@ describe('единая временная шкала', () => {
     for (const step of [1, 13, 61, 509, 997, 1042]) resumed = minute(resumed, step, config)
     expect([resumed.day, resumed.hour]).toEqual([2, 8.5])
     expect(economicSnapshot(resumed)).toEqual(economicSnapshot(uninterrupted))
-    expect(resumed.visitors).toEqual(uninterrupted.visitors)
+    expect(resumed.visitors!.map(visit => visit.id)).toEqual(uninterrupted.visitors!.map(visit => visit.id))
+    expect(visitorsWithLedgerReferences(resumed)).toEqual(visitorsWithLedgerReferences(uninterrupted))
     expect(resumed.randomState).toBe(uninterrupted.randomState)
     expect(resumed.eventCursor).toBe(uninterrupted.eventCursor)
   })

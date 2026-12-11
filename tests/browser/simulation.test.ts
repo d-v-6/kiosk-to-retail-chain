@@ -13,7 +13,7 @@ const config:GameConfig = {
   },
 }
 const epoch = new Date('2026-12-10T09:00:00Z')
-async function setupSimulation(page:Page) {
+async function setupSimulation(page:Page, options:{ minutes?:number[]; waterStock?:number } = {}) {
   await page.clock.install({ time:epoch })
   await page.clock.pauseAt(epoch)
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, config)
@@ -23,12 +23,22 @@ async function setupSimulation(page:Page) {
   state = applyAction(state, { type:'open' }, config)
   state = applyAction(state, { type:'transfer', direction:'in', amount:400 }, config)
   const water = state.location!.products!.find(product => product.productId === 'water')!
-  water.lots = [{ quantity:5, price:5 }]
+  water.lots = [{ quantity:options.waterStock ?? 5, price:5 }]
   water.futureMarkup = 0
-  state.visitors = [541,542].map((minute, index) => ({ id:`fixture-visit-${index}`, locationId:state.selectedLocationId!, day:0, minute, status:'scheduled' as const }))
+  state.visitors = (options.minutes ?? [541,542]).map((minute, index) => ({ id:`fixture-visit-${index}`, locationId:state.selectedLocationId!, day:0, minute, status:'scheduled' as const }))
   await seed(page, state)
   await expect(page.getByTestId('game-clock')).toContainText('08:59')
   return state
+}
+async function enterWaiting(page:Page, id:string, message:string, caption?:string) {
+  const customer = page.locator(`[data-visit-id="${id}"]`)
+  const notify = page.locator('#q-notify')
+  await expect(customer).toHaveAttribute('data-visit-phase','approach')
+  await expect(notify.getByText(message, { exact:true })).toHaveCount(0)
+  await page.clock.fastForward(600)
+  await expect(customer).toHaveAttribute('data-visit-phase','waiting')
+  await expect(notify.getByText(message, { exact:true })).toBeVisible()
+  if (caption) await expect(notify.getByText(caption, { exact:true })).toBeVisible()
 }
 
 test('живые тики сохраняют торговые границы, покупку и состояние визитов без повторов при reload', async ({ page }) => {
@@ -52,9 +62,18 @@ test('живые тики сохраняют торговые границы, п
   expect(first.location.products.find((product:any) => product.productId === 'juice').lots).toEqual([])
   expect(first.visitors.map((visit:any) => visit.status)).toEqual(['completed','scheduled'])
   expect(first.entries.filter((entry:any) => entry.kind === 'Продажа')).toHaveLength(1)
-  await expect(page.getByText('Покупка: Вода × 1', { exact:true })).toBeVisible()
-  await expect(page.getByText('Точка 1 · 5 KRD', { exact:true })).toBeVisible()
+  const firstVisit = first.visitors.find((visit:{id:string}) => visit.id === 'fixture-visit-0')
+  expect(firstVisit).toMatchObject({ locationId:first.selectedLocationId, day:0, minute:541, status:'completed', result:{ outcome:'purchase', amount:5, items:[
+    { productId:'water', name:'Вода', requested:1, sold:1, unfulfilled:0, unitPrice:5, amount:5 },
+    { productId:'juice', name:'Сок', requested:1, sold:0, unfulfilled:1, unitPrice:10.4, amount:0 },
+  ] } })
+  const visitSales = first.entries.filter((entry:{visitId?:string}) => entry.visitId === firstVisit.id)
+  expect(visitSales).toHaveLength(1)
+  expect(firstVisit.result.entryIds).toEqual(visitSales.map((entry:{id:string}) => entry.id))
+  expect(first.minute).toBe(541)
+  await enterWaiting(page, 'fixture-visit-0', 'Покупка: Вода × 1', 'Точка 1 · 5 KRD')
   await expect(page.getByTestId('scene-sale')).toBeVisible()
+  expect(await stored(page)).toEqual(first)
 
   await page.reload()
   await expect(page.getByTestId('game-clock')).toContainText('09:01')
@@ -67,6 +86,8 @@ test('живые тики сохраняют торговые границы, п
   expect(second.location.cash).toBe(410)
   expect(second.visitors.every((visit:any) => visit.status === 'completed')).toBe(true)
   expect(second.entries.filter((entry:any) => entry.kind === 'Продажа')).toHaveLength(2)
+  expect(second.visitors.find((visit:{id:string}) => visit.id === 'fixture-visit-0')).toEqual(firstVisit)
+  expect(second.visitors.find((visit:{id:string}) => visit.id === 'fixture-visit-1').result.amount).toBe(5)
   await page.reload()
   await expect(page.getByTestId('game-clock')).toContainText('09:02')
   await page.clock.fastForward(60000)
@@ -76,7 +97,7 @@ test('живые тики сохраняют торговые границы, п
   expect(after.entries).toEqual(second.entries)
   await page.clock.fastForward(537 * 60000)
   await expect(page.getByTestId('game-clock')).toContainText('18:00')
-  await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day', 'night')
+  await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day', 'evening')
   const closed = await stored(page)
   expect(closed.location.cash).toBe(410)
   expect(closed.entries.filter((entry:any) => entry.kind === 'Продажа').every((entry:any) => entry.hour >= 9 && entry.hour < 18)).toBe(true)
@@ -103,4 +124,79 @@ test('ошибка фоновой записи останавливает час
   expect(await stored(page)).toEqual(before)
   await page.clock.fastForward(600000)
   expect(await stored(page)).toEqual(before)
+  await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
+  await page.reload()
+  await expect(page.getByTestId('game-clock')).toContainText('09:00')
+  await page.clock.fastForward(60000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:01')
+  const recovered = await stored(page)
+  expect(recovered.location.cash).toBe(405)
+  expect(recovered.visitors.find((visit:{id:string}) => visit.id === 'fixture-visit-0')).toMatchObject({ status:'completed', result:{ outcome:'purchase', amount:5 } })
+  expect(recovered.entries.filter((entry:{visitId?:string}) => entry.visitId === 'fixture-visit-0')).toHaveLength(1)
+  await enterWaiting(page, 'fixture-visit-0', 'Покупка: Вода × 1', 'Точка 1 · 5 KRD')
+  expect(await stored(page)).toEqual(recovered)
+  await page.reload()
+  expect(await stored(page)).toEqual(recovered)
+  await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+})
+
+test('два визита в одну минуту: все результаты коммитятся, очередь показывает оба visitId и reload не replay', async ({ page }) => {
+  await setupSimulation(page, { minutes:[541,541], waterStock:1 })
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-scene-layer="transaction"]')!
+    const observed = window as Window & { __shownVisitIds?:string[] }
+    observed.__shownVisitIds = []
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof Element && node.matches('[data-visit-id]')) observed.__shownVisitIds!.push(node.getAttribute('data-visit-id')!)
+      }
+    }).observe(target, { childList:true, subtree:true })
+  })
+  await page.clock.fastForward(15000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:00')
+  await page.clock.fastForward(60000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:01')
+  const committed = await stored(page)
+  expect(committed.visitors).toHaveLength(2)
+  expect(committed.visitors).toMatchObject([
+    { id:'fixture-visit-0', status:'completed', result:{ outcome:'purchase', amount:5 } },
+    { id:'fixture-visit-1', status:'completed', result:{ outcome:'unavailable', amount:0 } },
+  ])
+  expect(committed.location.cash).toBe(405)
+  expect(committed.entries.filter((entry:{kind:string}) => entry.kind === 'Продажа')).toHaveLength(1)
+  await enterWaiting(page, 'fixture-visit-0', 'Покупка: Вода × 1', 'Точка 1 · 5 KRD')
+  await page.clock.fastForward(1500)
+  await expect(page.locator('[data-visit-id="fixture-visit-0"]')).toHaveAttribute('data-visit-phase','leave')
+  await page.clock.fastForward(600)
+  expect(await page.evaluate(() => (window as Window & { __shownVisitIds?:string[] }).__shownVisitIds)).toEqual(['fixture-visit-0','fixture-visit-1'])
+  await enterWaiting(page, 'fixture-visit-1', 'Не хватило: Вода × 1, Сок × 1', 'Точка 1')
+  expect(await stored(page)).toEqual(committed)
+  await page.reload()
+  expect(await stored(page)).toEqual(committed)
+  await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+  await expect(page.getByText(/^Покупка:|Не хватило:/)).toHaveCount(0)
+})
+
+test('пустые полки: неудовлетворённый спрос и unavailable сохраняются без списания и без replay', async ({ page }) => {
+  await setupSimulation(page, { minutes:[541], waterStock:0 })
+  await page.clock.fastForward(15000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:00')
+  const before = await stored(page)
+  await page.clock.fastForward(60000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:01')
+  const committed = await stored(page)
+  expect(committed.location.cash).toBe(400)
+  expect(committed.entries).toEqual(before.entries)
+  expect(committed.visitors[0]).toMatchObject({ id:'fixture-visit-0', day:0, minute:541, status:'completed', result:{ outcome:'unavailable', amount:0, entryIds:[], items:[
+    { productId:'water', requested:1, sold:0, unfulfilled:1, amount:0 },
+    { productId:'juice', requested:1, sold:0, unfulfilled:1, amount:0 },
+  ] } })
+  expect(committed.location.products.map((product:{demand:unknown}) => product.demand)).toEqual([[{ day:0, sold:0, unfulfilled:1 }],[{ day:0, sold:0, unfulfilled:1 }]])
+  expect(committed.location.popularity).toBe(before.location.popularity)
+  await expect(page.getByTestId('scene-visitor')).toHaveAttribute('data-visit-id','fixture-visit-0')
+  await enterWaiting(page, 'fixture-visit-0', 'Не хватило: Вода × 1, Сок × 1', 'Точка 1')
+  expect(await stored(page)).toEqual(committed)
+  await page.reload()
+  expect(await stored(page)).toEqual(committed)
+  await expect(page.locator('[data-visit-id]')).toHaveCount(0)
 })

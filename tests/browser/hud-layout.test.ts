@@ -1,3 +1,4 @@
+import {openInitialLocation} from './hud-helpers'
 import { expect, test } from '@playwright/test'
 import { setup, stored, seed, tabTo } from './audit-helpers'
 import { closeHud, openHud, visibleFocus, type HudArea } from './hud-helpers'
@@ -16,8 +17,8 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
     await page.setViewportSize(viewport)
     await setup(page)
     await noPageOverflow(page)
-    await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
-    await expect(page.getByTestId('scene-level')).toHaveText('Ларёк')
+    await openInitialLocation(page)
+    await expect(page.getByRole('combobox',{name:'Выбранная точка',exact:true,includeHidden:true})).toHaveValue(/Ларёк/)
     expect((await page.getByTestId('store-scene').boundingBox())!.height).toBeGreaterThan(viewport.height * 0.3)
     for (const button of await page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button').all()) {
       const box = (await button.boundingBox())!
@@ -26,24 +27,24 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
     }
     await noPageOverflow(page)
     const snapshot = await stored(page)
-    for (const area of ['Торговля','Настройки','Автозаказ','Прогноз','Итоги','Журнал'] satisfies HudArea[]) {
+    for (const area of ['Касса','Торговля','Настройки','Автозаказ','Прогноз','Итоги','Журнал'] satisfies HudArea[]) {
       await openHud(page,area)
       await expect(page.getByRole('dialog')).toHaveAttribute('aria-modal','true')
       await expect.poll(() => page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement))).toBe(true)
       for (let i=0;i<20;i++) {
         await page.keyboard.press('Tab')
-        // QDialog recaptures document focus; a browser-chrome Tab stop is outside
-        // the document, represented by body. Background game controls never focus.
-        const focus = await page.getByRole('dialog').evaluate(el=>({inside:el.contains(document.activeElement),chrome:document.activeElement===document.body}))
-        expect(focus.inside || focus.chrome).toBe(true)
-        if (focus.chrome) {
+        // A real browser-chrome Tab stop makes document.hasFocus() false.
+        // While this document owns focus, no background node may receive it.
+        const focus = await page.getByRole('dialog').evaluate(el=>({inside:el.contains(document.activeElement),documentFocused:document.hasFocus()}))
+        if(focus.documentFocused)expect(focus.inside).toBe(true)
+        else {
           await page.keyboard.press('Tab')
           await expect.poll(() => page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement))).toBe(true)
         }
       }
       await noPageOverflow(page)
       await closeHud(page)
-      await expect(page.getByRole('button',{name:area,exact:true})).toBeFocused()
+      await expect(area==='Настройки'?page.getByRole('button',{name:/^Сводка точки /}):page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})).toBeFocused()
       await noPageOverflow(page)
     }
     expect(await stored(page)).toEqual(snapshot)
@@ -54,7 +55,7 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
 test('dialog drafts, internal scrolling, rejection and reload preserve the game', async ({page}) => {
   await page.setViewportSize({width:390,height:568})
   await setup(page)
-  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  await openInitialLocation(page)
   await openHud(page,'Торговля')
   await page.getByLabel('Сумма перевода').fill('123')
   await closeHud(page)
@@ -62,7 +63,7 @@ test('dialog drafts, internal scrolling, rejection and reload preserve the game'
   await expect(page.getByLabel('Сумма перевода')).toHaveValue('123')
   const before = await stored(page)
   await page.getByRole('button',{name:'Подтвердить заказ'}).click()
-  await expect(page.getByRole('status')).toContainText('Недостаточно средств')
+  await expect(page.locator('p.sr-only[role="status"]')).toContainText('Недостаточно средств')
   await expect(page.getByLabel('Количество чая').first()).toBeFocused()
   expect(await stored(page)).toEqual(before)
   const content = page.getByRole('dialog').locator('.q-card__section.scroll')
@@ -76,33 +77,36 @@ test('dialog drafts, internal scrolling, rejection and reload preserve the game'
   expect(await stored(page)).toEqual(before)
 })
 
-test('journal keyboard pagination keeps its dialog open across disabled button boundaries', async ({page}) => {
+test('journal keyboard scrolling keeps its dialog open and reaches both ends', async ({page}) => {
   await setup(page)
-  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  await openInitialLocation(page)
   const state = await stored(page)
-  state.entries = Array.from({length:18},(_,index)=>({id:`${String(index+1).padStart(12,'0')}-0`,day:0,locationId:'location-1',kind:'Пополнение',quantity:0,amount:1,cashDelta:1,stockDelta:0,detail:`Перевод ${index}`}))
+  state.entries = Array.from({length:80},(_,index)=>({id:`${String(index+1).padStart(12,'0')}-0`,day:0,locationId:'location-1',kind:'Пополнение',quantity:0,amount:1,cashDelta:1,stockDelta:0,detail:`Перевод ${index}`}))
   await seed(page,state)
   await openHud(page,'Журнал',true)
   const journal = page.getByTestId('operation-journal')
-  for (let cycle=0;cycle<4;cycle++) {
-    for (const [label,targetPage] of [['Вперёд',2],['Назад',1]] as const) {
-      const control = journal.getByRole('button',{name:label,exact:true})
-      await tabTo(page,control)
-      await visibleFocus(control)
-      await page.keyboard.press('Enter')
-      await expect(journal.getByText(`Страница ${targetPage}`,{exact:true})).toBeVisible()
-      await expect(page.getByRole('dialog',{name:'Журнал',exact:true})).toBeVisible()
-      expect(await page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement) || document.activeElement===document.body)).toBe(true)
-    }
+  const window = journal.locator('.evidence-table .q-table__middle')
+  await expect(journal.getByTestId('filtered-totals')).toContainText('Найдено: 80')
+  for(let cycle=0;cycle<4;cycle++){
+    await window.focus()
+    await expect(window).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(journal.locator('.evidence-table').getByRole('cell',{name:'Перевод 0',exact:true})).toBeVisible()
+    await page.keyboard.press('Home')
+    await expect(journal.locator('.evidence-table').getByRole('cell',{name:'Перевод 79',exact:true})).toBeVisible()
+    await expect(page.getByRole('dialog',{name:'Статистика',exact:true})).toBeVisible()
+    await expect(window).toBeFocused()
   }
+  await noPageOverflow(page)
 })
 
 test('short narrow HUD labels fit within their buttons', async ({page}) => {
   await page.setViewportSize({width:320,height:400})
   await setup(page)
-  await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  await openInitialLocation(page)
   const buttons = page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button')
-  await expect(buttons).toHaveCount(6)
+  await expect(buttons).toHaveCount(4)
+  for(const name of ['Касса','Торговля','Автозаказ','Статистика'])await expect(buttons.filter({hasText:name})).toBeVisible()
   for (const button of await buttons.all()) {
     const dimensions = await button.evaluate(el => {
       const buttonBox = el.getBoundingClientRect()

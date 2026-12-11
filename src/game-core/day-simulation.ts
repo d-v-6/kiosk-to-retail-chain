@@ -1,35 +1,44 @@
+import { lineTotal, priceWithMarkup } from './ledger'
 import {closeExpenses} from './regular-expenses'
-import {stock,type GameState,type Location,type Visit} from './game-state'
+import {stock,gameMinute,type GameState,type Location,type Visit,type VisitResultItem} from './game-state'
 import {levelDescriptor,tradingHours,type GameConfig} from './game-config'
 import {futureDay} from './delivery-date'
-import {checkAutoOrder} from './auto-replenishment'
+import {checkAutoOrder,checkReplenishmentRules} from './auto-replenishment'
 import {addDemand,purchaseProbability} from './demand'
 import {sell,receiveDeliveries} from './trade-actions'
-import {randomValue,scheduleVisits} from './visitors'
+import {randomValue,scheduleVisits,completeVisit} from './visitors'
 import {updatePopularity} from './popularity'
 
 function selectedConfig(config:GameConfig,loc:Location):GameConfig {
  return {...config,purchasePrice:loc.purchasePrice??config.purchasePrice,salePrice:loc.salePrice??config.salePrice}
 }
 function select(state:GameState,loc:Location):void {state.location=loc;state.selectedLocationId=loc.id}
+/** Called only when the timeline reaches opening; replay and reload never reapply a later edit. */
 function applyMarkups(loc:Location):void {for(const product of loc.products??[])product.currentMarkup=product.futureMarkup}
 function processVisit(state:GameState,config:GameConfig,visit:Visit,controlled:boolean):void {
- const retail=config.retail;if(!retail)return
+ const retail=config.retail;if(!retail||visit.status!=='scheduled')return
  const loc=(state.locations??(state.location?[state.location]:[])).find(x=>x.id===visit.locationId)
  if(!loc)throw new Error('Точка визита не найдена')
  select(state,loc)
+ const firstEntry=state.entries.length,items:VisitResultItem[]=[]
  // Only retain the legacy tea simulation for points that actually have tea data.
  // A fresh retail point has an empty legacy stock and must not invent tea demand.
  const hasLegacyTea=loc.lots.length>0||(loc.demand?.length??0)>0||loc.orders.some(order=>!order.lines)
- if(controlled&&hasLegacyTea){if(stock(state)>0)sell(state,1,selectedConfig(config,loc));else addDemand(state,0,1)}
+ if(controlled&&hasLegacyTea){
+  const localConfig=selectedConfig(config,loc),sold=stock(state)>0?1:0
+  if(sold)sell(state,1,localConfig);else addDemand(state,0,1)
+  items.push({productId:null,name:'Чай',requested:1,sold,unfulfilled:1-sold,unitPrice:localConfig.salePrice,amount:lineTotal(localConfig.salePrice,sold)})
+ }
  for(const item of loc.products??[]){
   const product=retail.products.find(p=>p.id===item.productId);if(!product||randomValue(state)>=purchaseProbability(product,item.currentMarkup))continue
   const maxUnits=Math.max(1,Math.floor(retail.maxUnitsPerProduct??1)),desired=maxUnits===1?1:1+Math.floor(randomValue(state)*maxUnits)
   const inStock=item.lots.reduce((sum,lot)=>sum+lot.quantity,0),quantity=Math.min(desired,inStock)
   if(quantity>0)sell(state,quantity,selectedConfig(config,loc),item.productId)
   if(desired>quantity){let day=item.demand.find(x=>x.day===state.day);if(!day){day={day:state.day,sold:0,unfulfilled:0};item.demand.push(day)}day.unfulfilled+=desired-quantity}
+  const unitPrice=priceWithMarkup(product.basePrice,item.currentMarkup)
+  items.push({productId:product.id,name:product.name,requested:desired,sold:quantity,unfulfilled:desired-quantity,unitPrice,amount:lineTotal(unitPrice,quantity)})
  }
- visit.status='completed'
+ completeVisit(state,visit,items,firstEntry)
 }
 
 // One global timeline: finish today's events in all locations before any next-day event.
@@ -45,6 +54,7 @@ export function* advanceDaySteps(state:GameState,config:GameConfig,customers=0,c
     if(rule?.enabled&&rule.hour===state.hour&&rule.lastCheckedDay!==state.day&&!(marker?.day===state.day&&marker.hour===state.hour)){
      select(state,loc);checkAutoOrder(state,selectedConfig(config,loc))
     }
+    if(!(marker?.day===state.day&&marker.hour===state.hour)){select(state,loc);checkReplenishmentRules(state,selectedConfig(config,loc))}
    }
    state.location=locations.find(loc=>loc.id===selected)??null;state.selectedLocationId=selected
   }
@@ -118,7 +128,7 @@ export function advanceMinutes(state:GameState,config:GameConfig,minutes:number,
  for(let i=0;i<minutes;i++){
   let minute=Math.round(state.hour*60)+1
   if(minute>=1440){state.day=futureDay(state.day,1);minute=0;currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));visitIndex=0}
-  state.hour=minute/60
+  state.hour=minute/60;state.minute=minute
   if(minute===retail.time.startMinute){
    for(const loc of locations){select(state,loc);receiveDeliveries(state);applyMarkups(loc)}
    scheduleVisits(state,config,controlledCustomers===undefined?undefined:{customers:controlledCustomers,fromMinute:minute})
@@ -127,6 +137,7 @@ export function advanceMinutes(state:GameState,config:GameConfig,minutes:number,
   for(const loc of locations){
    const rule=loc.automation
    if(rule?.enabled&&Math.round(rule.hour*60)===minute&&rule.lastCheckedDay!==state.day){select(state,loc);checkAutoOrder(state,selectedConfig(config,loc))}
+   if(loc.replenishmentRules?.some(rule=>rule.active&&rule.lastCheckedDay!==state.day&&Math.round(rule.hour*60)===minute)){select(state,loc);checkReplenishmentRules(state,selectedConfig(config,loc))}
   }
   while(visitIndex<currentVisits.length&&currentVisits[visitIndex]!.minute<minute)visitIndex++
   while(visitIndex<currentVisits.length&&currentVisits[visitIndex]!.minute===minute){
@@ -148,3 +159,22 @@ export function* advanceDaysSteps(state:GameState,config:GameConfig,days:number)
  for(let left=minutes;left>0;){const step=Math.min(left,1440);advanceMinutes(state,config,step);left-=step;yield}
 }
 export function advanceDays(state:GameState,config:GameConfig,days:number):void {for(const _ of advanceDaysSteps(state,config,days)){/* same event timeline */}}
+
+/** Validate an absolute future target before processing any economic event. */
+function minutesToTarget(state:GameState,day:number,minute:number):number {
+ if(!Number.isSafeInteger(day)||day<0||!Number.isSafeInteger(minute)||minute<0||minute>=1440||!Number.isSafeInteger(state.day)||state.day<0)throw new Error('Проверьте день и время перемотки')
+ const current=BigInt(state.day)*1440n+BigInt(gameMinute(state)),target=BigInt(day)*1440n+BigInt(minute),limit=BigInt(Number.MAX_SAFE_INTEGER)
+ if(current>limit||target>limit)throw new Error('Игровая дата выходит за безопасный диапазон')
+ if(target<=current)throw new Error('Выберите будущий день и время')
+ return Number(target-current)
+}
+
+/** Each bounded slice uses exactly the same minute/event processor as the live clock. */
+export function* advanceToSteps(state:GameState,config:GameConfig,day:number,minute:number):Generator<void> {
+ if(!config.retail)throw new Error('Симуляция времени не настроена')
+ const count=minutesToTarget(state,day,minute)
+ for(let left=count;left>0;){const step=Math.min(left,60);advanceMinutes(state,config,step);left-=step;yield}
+}
+export function advanceTo(state:GameState,config:GameConfig,day:number,minute:number):void {
+ for(const _ of advanceToSteps(state,config,day,minute)){/* same event timeline without asynchronous publication */}
+}

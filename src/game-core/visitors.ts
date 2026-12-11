@@ -1,5 +1,6 @@
 import type { GameConfig } from './game-config'
-import type { GameState } from './game-state'
+import type { GameState, Visit, VisitResult, VisitResultItem } from './game-state'
+import { sumMoney } from './ledger'
 
 /** A serialisable generator keeps visits, purchases and expenses reproducible after reload. */
 export function randomValue(state:GameState):number {
@@ -25,4 +26,18 @@ export function scheduleVisits(state:GameState, config:GameConfig, controlled?:{
   }
  }
  state.visitors.sort((a,b)=>a.day-b.day||a.minute-b.minute||a.id.localeCompare(b.id))
+}
+
+/** Attach only this visit's freshly produced sales; the service persists before presenting them. */
+export function completeVisit(state:GameState,visit:Visit,items:VisitResultItem[],firstEntry:number):void {
+ if(visit.status!=='scheduled')throw new Error('Визит уже завершён')
+ const sales=state.entries.slice(firstEntry).filter(entry=>entry.kind==='Продажа')
+ if(sales.some(entry=>entry.locationId!==visit.locationId||entry.day!==visit.day||entry.hour===undefined||!Number.isFinite(entry.hour)||Math.abs(entry.hour*60-visit.minute)>1e-8))throw new Error('Продажа не соответствует визиту')
+ const result:VisitResult={
+  outcome:items.some(item=>item.sold>0)?'purchase':items.some(item=>item.unfulfilled>0)?'unavailable':'no-demand',
+  items,amount:sumMoney(items.map(item=>item.amount)),entryIds:sales.map(entry=>entry.id),
+ }
+ if(result.amount!==sumMoney(sales.map(entry=>entry.amount)))throw new Error('Сумма визита не соответствует продажам')
+ for(const entry of sales)entry.visitId=visit.id
+ visit.result=result;visit.status='completed'
 }

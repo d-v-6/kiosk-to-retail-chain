@@ -1,3 +1,4 @@
+import {openInitialLocation} from './hud-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
 import { instrumentStorage, stored } from './audit-helpers'
@@ -16,7 +17,7 @@ const config:GameConfig = {
 async function openFundedDemo(page:Page) {
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, config)
   await page.goto('/')
-  await page.getByRole('button', { name:'Открыть ларёк', exact:true }).click()
+  await openInitialLocation(page)
   await page.getByRole('navigation', { name:'Действия магазина' }).getByRole('button', { name:'Касса', exact:true }).click()
   const cash = page.getByRole('dialog', { name:'Касса · Точка 1', exact:true })
   await cash.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
@@ -32,7 +33,7 @@ async function openFundedDemo(page:Page) {
 async function openAdvance(page:Page) {
   await page.getByTestId('game-clock').click()
   const dialog = page.getByRole('dialog', { name:'Перемотка времени', exact:true })
-  await expect(dialog.getByLabel('Количество дней')).toHaveValue('1')
+  await expect(dialog.getByLabel('Игровой день',{exact:true})).toHaveValue('1-й день')
   return dialog
 }
 

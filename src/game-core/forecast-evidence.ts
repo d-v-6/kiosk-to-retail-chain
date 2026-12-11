@@ -12,6 +12,8 @@ export interface DemandForecastEvidence {
   windowEndDay:number
 }
 export interface AutoOrderForecastEvidence {
+  ruleId?:string
+  quantityMode?:'fixed'
   version:1
   day:number
   hour:number
@@ -48,7 +50,8 @@ export function formatAutoOrderExplanation(value:AutoOrderForecastEvidence):stri
   const source=value.daily.source==='initial'?'стартовый прогноз':'среднее трёх завершённых дней'
   const inputs=value.daily.days.map(row=>`день ${row.day}: продано ${row.sold}, не хватило ${row.unfulfilled}, спрос ${row.total}`).join('; ')||'завершённых дней ещё нет'
   const reset=value.daily.resetDay===null?'сброса не было':`сброс в день ${value.daily.resetDay}; новое окно с дня ${value.daily.eligibleFromDay}`
-  return `День ${value.day}, ${clock} · спрос ${value.daily.value.toFixed(2)}/день, до поставки ${value.demandUntilArrival}, в пути ${value.inbound}, остаток ${value.stock}, прогноз ${value.projected}, минимум ${value.minimum} · Источник: ${source}; старт ${value.daily.initial}; ${inputs}; ${reset}`
+  const policy=value.quantityMode==='fixed'?` · Количество по правилу: ${value.quantity} шт. (фиксированное)`:''
+  return `День ${value.day}, ${clock} · спрос ${value.daily.value.toFixed(2)}/день, до поставки ${value.demandUntilArrival}, в пути ${value.inbound}, остаток ${value.stock}, прогноз ${value.projected}, минимум ${value.minimum} · Источник: ${source}; старт ${value.daily.initial}; ${inputs}; ${reset}${policy}`
 }
 
 export function orderExplanation(order:Order):string {

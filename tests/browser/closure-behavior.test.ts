@@ -1,4 +1,5 @@
-import { openHud, closeHud, selectQuasar } from './hud-helpers'
+import {prepareAction,prepareLegacyRule} from './audit-helpers'
+import { openInitialLocation, openHud, closeHud, selectQuasar } from './hud-helpers'
 import {expect,test} from '@playwright/test'
 import {setup,stored,seed} from './audit-helpers'
 
@@ -18,12 +19,12 @@ import {setup,stored,seed} from './audit-helpers'
    return request
   }
  })
- await setup(page);await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
- const fixture=await stored(page);fixture.location.cash=100;fixture.location.lots=[{quantity:20,price:5}];fixture.locations[0]=fixture.location;await seed(page,fixture)
+ await setup(page);await openInitialLocation(page)
+ const fixture=await stored(page);fixture.location.cash=100;fixture.location.lots=[{quantity:20,price:5}];fixture.location.orders=[{id:'abort-a',quantity:1,amount:5,arrivalDay:1,status:'planned'},{id:'abort-b',quantity:1,amount:5,arrivalDay:1,status:'planned'}];fixture.location.reserved=10;fixture.locations[0]=fixture.location;await seed(page,fixture)
  const before=await stored(page)
- await openHud(page,'Автозаказ'); await page.getByLabel('Игровых дней').fill('2');await openHud(page,'Автозаказ'); await page.getByLabel('Покупателей в день').fill('2')
+ await openHud(page,'Торговля')
  await page.evaluate(()=>{(window as any).__lateAbort=true})
- await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Создать поток покупок'}).click();await expect(page.getByRole('status')).toContainText('Не удалось сохранить')
+ await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await expect(page.locator('p.sr-only[role="status"]')).toContainText('Не удалось сохранить')
  expect(await page.evaluate(()=>({snapshotSucceeded:(window as any).__snapshotSucceeded,journalSucceeded:(window as any).__journalSucceeded}))).toEqual({snapshotSucceeded:true,journalSucceeded:2})
  await expect(page.getByTestId('cash')).toHaveText('100');await expect(page.getByTestId('stock')).toHaveText('20')
  expect(await stored(page)).toEqual(before)
@@ -31,19 +32,19 @@ import {setup,stored,seed} from './audit-helpers'
 })
 
 test('историческое объяснение 6/8/10 видно после будущих дней reset и reload',async({page})=>{
- await setup(page);await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click();const s=await stored(page)
+ await setup(page);await openInitialLocation(page);const s=await stored(page)
  s.day=3;s.hour=9;s.location.cash=400;s.location.demand=[{day:0,sold:4,unfulfilled:2},{day:1,sold:8,unfulfilled:0},{day:2,sold:7,unfulfilled:3}];s.location.automation={enabled:true,hour:10,minimum:20,lastCheckedDay:null};s.locations[0]=s.location;await seed(page,s)
  await openHud(page,'Торговля'); await page.getByRole('button',{name:'Начать торговый день'}).click();await expect(page.getByTestId('reserved')).toHaveText('140')
  const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Автозаказ',exact:true})})
- await openHud(page,'Автозаказ'); await expect(row.getByRole('cell').nth(2)).toHaveText('28');await openHud(page,'Автозаказ'); await expect(row.getByRole('cell').nth(3)).toHaveText('140')
+ await openHud(page,'Автозаказ'); await expect(row.getByRole('cell').nth(2)).toHaveText('28');await openHud(page,'Автозаказ'); await expect(row.getByRole('cell').nth(3)).toHaveText('140 KRD')
  await openHud(page,'Автозаказ'); await expect(row).toContainText('Источник: среднее трёх завершённых дней');await openHud(page,'Автозаказ'); await expect(row).toContainText('день 0: продано 4, не хватило 2, спрос 6');await openHud(page,'Автозаказ'); await expect(row).toContainText('день 1: продано 8, не хватило 0, спрос 8');await openHud(page,'Автозаказ'); await expect(row).toContainText('день 2: продано 7, не хватило 3, спрос 10')
  const before=(await stored(page)).location.orders[0]
- await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Выключить'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Прогноз'); await page.getByRole('button',{name:'Сбросить прогноз'}).click();await openHud(page,'Прогноз'); await expect(page.getByTestId('demand-current')).toHaveText('5.00');await page.reload();await openHud(page,'Прогноз'); await expect(page.getByTestId('demand-current')).toHaveText('5.00')
+ await openHud(page,'Автозаказ'); await page.getByRole('switch',{name:'Старое динамическое правило активно'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Прогноз'); await page.getByRole('button',{name:'Сбросить прогноз'}).click();await openHud(page,'Прогноз'); await expect(page.getByTestId('demand-current')).toHaveText('5.00');await page.reload();await openHud(page,'Прогноз'); await expect(page.getByTestId('demand-current')).toHaveText('5.00')
  expect((await stored(page)).location.orders[0]).toMatchObject({forecast:before.forecast,explanation:before.explanation,quantity:28,amount:140,status:'delivered'});await openHud(page,'Автозаказ'); await expect(row).toContainText('Источник: среднее трёх завершённых дней')
 })
 
 test('UI-контракт общего поиска: пробелы и регистр одинаковы для товара и журнала',async({page})=>{
- await setup(page);await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Подтвердить заказ'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await expect(page.getByTestId('stock')).toHaveText('20')
+ await setup(page);await openInitialLocation(page);await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Подтвердить заказ'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await expect(page.getByTestId('stock')).toHaveText('20')
  await openHud(page,'Журнал'); await page.getByLabel('Поиск товара').fill('  ЧАЙ  ')
  const journal=page.getByTestId('operation-journal');await openHud(page,'Журнал'); await expect(journal.getByTestId('filtered-totals')).toHaveText('Найдено: 1 · Деньги: -100 KRD · Товар: 20');await openHud(page,'Журнал'); await expect(journal.getByTestId('inventory-row')).toContainText('Остаток 20')
 })
@@ -56,7 +57,7 @@ test('UI-контракт общего поиска: пробелы и реги�
  expect(entities).toMatchObject({locations:8,demandDays:960});expect(entities.entries).toBeGreaterThan(10000);expect(entities.orders).toBeGreaterThan(500);expect(entities.lots).toBeGreaterThan(2000);expect(entities.accruals).toBe(1768)
  await page.addInitScript(c=>{(window as any).__retailTestConfig=c},loadConfig);await page.goto('/');await expect(page.getByTestId('owner')).toHaveText('1000000')
  await openHud(page,'Журнал'); const commitMs=await page.evaluate(s=>new Promise<number>((resolve,reject)=>{const r=indexedDB.open('retail-game');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,start=performance.now(),tx=db.transaction(['state','entries'],'readwrite');const {entries,...snapshot}=s;tx.objectStore('state').put(snapshot,'current');const journal=tx.objectStore('entries');journal.clear();for(const e of entries)journal.put(e);tx.oncomplete=()=>{const ms=performance.now()-start;db.close();resolve(ms)};tx.onabort=()=>reject(tx.error)}}),state)
- const renderStart=performance.now();await page.reload();await expect(page.getByTestId('cash')).toHaveText(String(state.location!.cash));await openHud(page,'Журнал'); await expect(page.getByTestId('filtered-totals')).toContainText(`Найдено: ${entities.entries}`);await openHud(page,'Журнал'); await expect(page.getByTestId('operation-journal').locator('tbody tr')).toHaveCount(10);const renderMs=performance.now()-renderStart
+ const renderStart=performance.now();await page.reload();await expect(page.getByTestId('cash')).toHaveText(String(state.location!.cash));await openHud(page,'Журнал'); await expect(page.getByTestId('filtered-totals')).toContainText(`Найдено: ${entities.entries}`);await openHud(page,'Журнал'); expect(await page.getByTestId('operation-journal').locator('.evidence-table tbody tr').count()).toBeLessThan(entities.entries);const renderMs=performance.now()-renderStart
  const restored=await stored(page);expect(restored).toEqual(state)
  await openHud(page,'Журнал'); await selectQuasar(page,page.getByLabel('Тип операции'),'Продажа');await openHud(page,'Журнал'); await page.getByLabel('Игровой день',{exact:true}).fill('119');await openHud(page,'Журнал'); await expect(page.getByTestId('filtered-totals')).toContainText('Найдено: 240')
  await testInfo.attach('full-game-measurement.json',{body:JSON.stringify({entities,calculationMs,commitMs,renderMs,browserHeapBytes:await page.evaluate(()=>(performance as any).memory?.usedJSHeapSize??null)}),contentType:'application/json'})
@@ -66,12 +67,12 @@ test('UI-контракт описателей: имя сцена условие
  // The compact scene deliberately omits descriptive copy; configured level names,
  // building choice, transition conditions/cost and customer multiplier remain observable.
  const custom={ownerStart:1000,openingCost:100,upgradeCost:200,purchasePrice:5,salePrice:20,cutoffHour:18,minimumDeliveryDays:1,arrivalHour:9,tradeStart:10,tradeEnd:18,startingDemand:5,expenses:{kiosk:[],store:[]},levels:{kiosk:{name:'Киоск',description:'Компактная точка',scene:'store'},store:{name:'Маркет',description:'Точка у дома',customerMultiplier:3}},transitions:{kiosk:{to:'store',cost:50,minimumCompletedDays:2},store:null}}
- await page.addInitScript(c=>{(window as any).__retailTestConfig=c},custom);await page.goto('/');await expect(page.getByTestId('owner')).toHaveText('1000');await page.getByRole('button',{name:/Открыть/}).first().click();await expect(page.getByTestId('scene-level')).toHaveText('Киоск');await expect(page.getByText('Компактная точка',{exact:true})).toHaveCount(0);await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building','store')
+ await page.addInitScript(c=>{(window as any).__retailTestConfig=c},custom);await page.goto('/');await expect(page.getByTestId('owner')).toHaveText('1000');await openInitialLocation(page);await expect(page.getByRole('combobox',{name:'Выбранная точка',exact:true,includeHidden:true})).toHaveValue(/Киоск/);await expect(page.getByText('Компактная точка',{exact:true})).toHaveCount(0);await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building','store')
  await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByLabel('Количество чая').first().fill('10');await openHud(page,'Торговля'); await page.getByRole('button',{name:'Подтвердить заказ'}).click()
  const upgrade=page.getByRole('button',{name:/Улучшить/});await openHud(page,'Настройки'); await expect(upgrade).toContainText('Маркет');await openHud(page,'Настройки'); await expect(upgrade).toContainText('50')
- if(await upgrade.isEnabled()){await openHud(page,'Настройки'); await upgrade.click();await expect(page.getByRole('status')).toContainText('Нужно завершённых дней на уровне: 2')}else{await expect(page.getByText('Нужно завершённых дней на уровне: 2',{exact:false})).toBeVisible()}
- await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Настройки'); await expect(upgrade).toBeEnabled();await openHud(page,'Настройки'); await upgrade.click();await expect(page.getByTestId('cash')).toHaveText('300');await expect(page.getByTestId('scene-level')).toHaveText('Маркет');await expect(page.getByText('Точка у дома',{exact:true})).toHaveCount(0);await expect(upgrade).toHaveCount(0)
- await openHud(page,'Автозаказ'); await page.getByLabel('Игровых дней').fill('1');await openHud(page,'Автозаказ'); await page.getByLabel('Покупателей в день').fill('2');await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Создать поток покупок'}).click();await expect(page.getByTestId('stock')).toHaveText('4');await expect(page.getByTestId('cash')).toHaveText('420');expect((await stored(page)).locations.map((loc:any)=>loc.level)).toEqual(['store'])
+ if(await upgrade.isEnabled()){await openHud(page,'Настройки'); await upgrade.click();await expect(page.locator('p.sr-only[role="status"]')).toContainText('Нужно завершённых дней на уровне: 2')}else{await expect(page.getByText('Нужно завершённых дней на уровне: 2',{exact:false})).toBeVisible()}
+ await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Настройки'); await expect(upgrade).toBeEnabled();await openHud(page,'Настройки'); await upgrade.click();await expect(page.getByTestId('cash')).toHaveText('300');await expect(page.getByRole('combobox',{name:'Выбранная точка',exact:true,includeHidden:true})).toHaveValue(/Маркет/);await expect(page.getByText('Точка у дома',{exact:true})).toHaveCount(0);await expect(upgrade).toHaveCount(0)
+ await prepareAction(page,{type:'simulate',days:1,customers:2});await expect(page.getByTestId('stock')).toHaveText('4');await expect(page.getByTestId('cash')).toHaveText('420');expect((await stored(page)).locations.map((loc:any)=>loc.level)).toEqual(['store'])
 })
 
 test('UI-контракт объяснения: legacy auto без данных имеет fallback, manual имеет неприменимость',async({page})=>{

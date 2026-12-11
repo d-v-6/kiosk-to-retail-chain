@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Locator } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
 import { newGame } from '../../src/game-core/game-state'
@@ -30,64 +30,152 @@ async function openTime(page:Page) {
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name:'Перемотка времени', exact:true })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel('Количество дней')).toBeFocused()
+  await expect(dialog.getByLabel('Игровой день', { exact:true })).toBeVisible()
+  await expect.poll(() => dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
   return dialog
+}
+const timeInput = (dialog:Locator) => dialog.getByLabel('Игровое время, часы и минуты', { exact:true })
+const selectedDay = (dialog:Locator) => dialog.getByLabel('Игровой день', { exact:true }).evaluate(element => element instanceof HTMLInputElement ? element.value : element.textContent?.trim())
+async function target(page:Page, dialog:Locator, day:number, time:string) {
+  await dialog.getByLabel('Игровой день', { exact:true }).click()
+  await page.getByRole('option', { name:day === 0 ? 'День 0' : `${day}-й день`, exact:true }).click()
+  await timeInput(dialog).fill(time)
 }
 
 for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) {
-  test(`перемотка: отмена, Escape, единый учёт и 08:30 после reload ${viewport.width}×${viewport.height}`, async ({ page }) => {
+  test(`абсолютная перемотка: отмена, Escape, единый учёт и14:30 после reload ${viewport.width}×${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     const state = await setupTime(page)
     const before = await stored(page)
     let dialog = await openTime(page)
-    await expect(dialog.getByLabel('Количество дней')).toHaveValue('1')
-    await dialog.getByLabel('Количество дней').fill('2')
+    const defaultDay = await selectedDay(dialog)
+    const defaultTime = await timeInput(dialog).evaluate(element => (element as HTMLInputElement).value)
+    await target(page, dialog, 2, '14:30')
     await dialog.getByRole('button', { name:'Отмена', exact:true }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('game-clock')).toBeFocused()
     expect(await stored(page)).toEqual(before)
     dialog = await openTime(page)
-    await expect(dialog.getByLabel('Количество дней')).toHaveValue('1')
+    await expect.poll(() => selectedDay(dialog)).toBe(defaultDay)
+    await expect(timeInput(dialog)).toHaveValue(defaultTime)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('game-clock')).toBeFocused()
     expect(await stored(page)).toEqual(before)
 
     dialog = await openTime(page)
-    await dialog.getByLabel('Количество дней').fill('2')
-    await expect(dialog.getByTestId('time-advance-target')).toContainText('день 2, 08:30')
+    await target(page, dialog, 2, '14:30')
+    await expect(dialog.getByTestId('time-advance-target')).toContainText('2-й день, 14:30')
     await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 08:30')
+    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
     await expect(page.getByTestId('game-clock')).toBeFocused()
     const after = await stored(page)
-    expect(after).toEqual(applyAction(state, { type:'advance-days', days:2 }, config))
+    expect(after).toEqual(applyAction(state, { type:'advance-time', minutes:3240 }, config))
+    expect(after.minute).toBe(870)
     expect(after.entries.some((entry:any) => entry.kind === 'Продажа')).toBe(true)
     expect(after.location.orders[0].status).toBe('delivered')
+    const completed = after.visitors.filter((visit:{status:string}) => visit.status === 'completed')
+    expect(completed.length).toBeGreaterThan(0)
+    expect(completed.every((visit:{result?:unknown}) => visit.result !== undefined)).toBe(true)
     await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+    await expect(page.locator('[data-visit-id]')).toHaveCount(0)
     await expect(page.getByText(/^Покупка:/)).toHaveCount(0)
     expect(await page.evaluate(() => ({ x:document.documentElement.scrollWidth > innerWidth, y:document.documentElement.scrollHeight > innerHeight }))).toEqual({ x:false, y:false })
     await page.reload()
-    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 08:30')
+    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
     expect(await stored(page)).toEqual(after)
     await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+    await expect(page.locator('[data-visit-id]')).toHaveCount(0)
   })
 }
 
 test('ошибка сохранения перемотки оставляет диалог и исходную экономику', async ({ page }) => {
   await instrumentStorage(page)
-  await setupTime(page)
+  const state = await setupTime(page)
   const before = await stored(page)
-  const dialog = await openTime(page)
-  await dialog.getByLabel('Количество дней').fill('2')
+  let dialog = await openTime(page)
+  await target(page, dialog, 2, '14:30')
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = true })
   await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
   await expect(dialog.getByRole('alert')).toContainText('Не удалось сохранить игру')
-  await expect(dialog.getByLabel('Количество дней')).toHaveValue('2')
+  await expect.poll(() => selectedDay(dialog)).toContain('2-й день')
+  await expect(timeInput(dialog)).toHaveValue('14:30')
   await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
   expect(await stored(page)).toEqual(before)
   await expect(page.getByText(/^Покупка:/)).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('game-clock')).toBeFocused()
+  expect(await stored(page)).toEqual(before)
+  dialog = await openTime(page)
+  await target(page, dialog, 2, '14:30')
+  await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Не удалось сохранить игру')
+  await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
+  await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('game-clock')).toBeFocused()
+  const recovered = await stored(page)
+  expect(recovered).toEqual(applyAction(state, { type:'advance-time', minutes:3240 }, config))
+  await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
+  await page.reload()
+  expect(await stored(page)).toEqual(recovered)
+  await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+})
+
+test('день0: равный и прошлый момент отклоняются, будущее время того же дня сохраняется точно', async ({ page }) => {
+  const initial = await setupTime(page), before = await stored(page)
+  const dialog = await openTime(page)
+  const confirm = dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true })
+  for (const time of ['08:30','08:29']) {
+    await target(page, dialog, 0, time)
+    if (await confirm.isEnabled()) await confirm.click()
+    await expect(dialog).toContainText('Выберите день и время позже текущих.')
+    await expect(timeInput(dialog)).toHaveValue(time)
+    expect(await stored(page)).toEqual(before)
+  }
+  await target(page, dialog, 0, '09:02')
+  await expect(dialog.getByTestId('time-advance-target')).toContainText('день 0, 09:02')
+  await confirm.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('game-clock')).toContainText('День 0 · 09:02')
+  const result = await stored(page)
+  expect(result).toEqual(applyAction(initial, { type:'advance-time', minutes:32 }, config))
+  expect(result.minute).toBe(542)
+  await page.reload()
+  expect(await stored(page)).toEqual(result)
+})
+
+test('список абсолютных порядковых дней дозагружается до100-го без изменения сохранения', async ({ page }) => {
+  await setupTime(page)
+  const before = await stored(page), dialog = await openTime(page)
+  await dialog.getByLabel('Игровой день', { exact:true }).click()
+  await expect(page.getByRole('option', { name:'День 0', exact:true })).toBeVisible()
+  const hundred = page.getByRole('option', { name:'100-й день', exact:true })
+  const list = page.getByRole('listbox')
+  await expect.poll(async () => {
+    if (await hundred.count()) return 1
+    await list.evaluate(element => {
+      // QSelect gives listbox semantics to virtual content; QMenu (or the
+      // select dialog's scroll wrapper) owns the actual scroll position.
+      let scroll:Element|null = element
+      while (scroll && scroll !== document.body && scroll !== document.documentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(scroll).overflowY) && scroll.scrollHeight > scroll.clientHeight) {
+          scroll.scrollTop += Math.max(1, scroll.clientHeight * 0.75)
+          return
+        }
+        scroll = scroll.parentElement
+      }
+      throw new Error('Внутренний scroll-контейнер списка дней не найден')
+    })
+    return hundred.count()
+  }, { intervals:[50] }).toBe(1)
+  await hundred.click()
+  await timeInput(dialog).fill('14:30')
+  await expect(dialog.getByTestId('time-advance-target')).toContainText('100-й день, 14:30')
+  expect(await stored(page)).toEqual(before)
+  await dialog.getByRole('button', { name:'Отмена', exact:true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByTestId('game-clock')).toBeFocused()
 })

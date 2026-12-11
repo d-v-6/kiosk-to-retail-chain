@@ -1,119 +1,213 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useQuasar, type QBanner, type QTableColumn } from 'quasar'
+import { useQuasar, type QBanner, type QSelect, type QTable, type QTableColumn } from 'quasar'
 import type { Action } from '../game-core/actions'
 import type { GameConfig } from '../game-core/game-config'
 import type { GameState } from '../game-core/game-state'
 import { available } from '../game-core/game-state'
 import { earliestDeliveryDay } from '../game-core/delivery-date'
-import { lineTotal } from '../game-core/ledger'
-import ActionFeedback from './action-feedback.vue'
+import { formatMoney, lineTotal, moneyCompare, moneySubtract, sumMoney } from '../game-core/ledger'
 import type { ActionFeedback as Feedback } from './action-feedback'
 
 const props = defineProps<{ state:GameState; config:GameConfig; busy:boolean; feedback?:Feedback; pending?:boolean }>()
 const emit = defineEmits<{ action:[action:Action, message:string] }>()
 const visible = defineModel<boolean>({ default:false })
 const $q = useQuasar()
+const compact = computed(() => $q.screen.lt.sm || $q.screen.height < 600)
+const productIds = ref<string[]>([])
 const quantities = ref<Record<string, number | string | null>>({})
+const selectedProduct = ref<string | null>(null)
+const productSearch = ref('')
+const productSelect = ref<QSelect | null>(null)
+const table = ref<QTable | null>(null)
+// HUD composition exception: a bounded virtual window keeps the full draft
+// usable inside a short dialog without growing the page/body.
+const tableStyle = computed(() => ({ maxHeight:`${Math.max(160, Math.min(520, $q.screen.height * .5))}px`, overscrollBehavior:'contain' as const }))
 const arrivalDay = ref<number | string | null>(earliestDeliveryDay(props.state.day, props.state.hour, props.config))
 const localError = ref('')
 const errorSummary = ref<QBanner | null>(null)
+const submitted = ref(false)
+const feedbackAtOpen = ref<Feedback | undefined>()
+const dialogHidden = ref(true)
+let opener:HTMLElement | null = null
+let committed = false
 const earliest = computed(() => earliestDeliveryDay(props.state.day, props.state.hour, props.config))
 const products = computed(() => props.config.retail?.products ?? [])
-const error = computed(() => localError.value || (props.feedback?.type === 'error' ? props.feedback.message : ''))
+const rows = computed(() => productIds.value.flatMap(id => {
+  const product = products.value.find(item => item.id === id)
+  return product ? [product] : []
+}))
+const productOptions = computed(() => {
+  const query = productSearch.value.trim().toLocaleLowerCase('ru-RU')
+  return products.value.filter(product => !productIds.value.includes(product.id) && (!query || `${product.name} ${product.description}`.toLocaleLowerCase('ru-RU').includes(query)))
+    .map(product => ({ label:product.name, value:product.id }))
+})
+const currentFeedback = computed(() => props.feedback === feedbackAtOpen.value ? undefined : props.feedback)
+const error = computed(() => localError.value || (currentFeedback.value?.type === 'error' ? currentFeedback.value.message : ''))
 const columns:QTableColumn[] = [
   { name:'name', label:'Товар', field:'name', align:'left' },
-  { name:'basePrice', label:'Цена за единицу', field:'basePrice', align:'right' },
+  { name:'basePrice', label:'Цена за единицу', field:'basePrice', align:'left' },
   { name:'quantity', label:'Количество', field:'id', align:'left' },
   { name:'subtotal', label:'Сумма', field:'id', align:'right' },
+  { name:'remove', label:'', field:'id', align:'right' },
 ]
-function money(value:number):string {
-  return `${(value / (props.config.retail?.minorUnitsPerKrd ?? 1)).toLocaleString('ru-RU', { maximumFractionDigits:6 })} ${props.config.retail?.currency ?? 'KRD'}`
-}
+function money(value:number):string { return `${formatMoney(value)} ${props.config.retail?.currency ?? 'KRD'}` }
 function quantityRule(value:unknown):true|string {
-  return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= 0) || 'Введите целое количество от 0'
+  return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= 1) || 'Введите целое количество от 1'
 }
 function dateRule(value:unknown):true|string {
   return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= earliest.value) || `Ближайшая поставка: день ${earliest.value}`
 }
 function subtotal(productId:string, unitPrice:number):number | null {
-  const quantity = quantities.value[productId] ?? 0
+  const quantity = quantities.value[productId]
   if (quantityRule(quantity) !== true) return null
   try { return lineTotal(unitPrice, Number(quantity)) } catch { return null }
 }
 const total = computed(() => {
-  let amount = 0
-  for (const product of products.value) {
-    const value = subtotal(product.id, product.basePrice)
-    if (value === null || !Number.isSafeInteger(amount + value)) return null
-    amount += value
-  }
-  return amount
+  try {
+    const amounts = rows.value.map(product => subtotal(product.id, product.basePrice))
+    if (amounts.some(value => value === null)) return null
+    return sumMoney(amounts as number[])
+  } catch { return null }
 })
-const deficit = computed(() => total.value === null ? 0 : Math.max(0, total.value - available(props.state)))
+const deficit = computed(() => {
+  if (total.value === null || moneyCompare(total.value, available(props.state)) <= 0) return 0
+  try { return moneySubtract(total.value, available(props.state)) } catch { return null }
+})
+function filterProducts(value:string, update:(callback:() => void) => void):void { update(() => { productSearch.value = value }) }
+async function addProduct():Promise<void> {
+  const id = selectedProduct.value
+  if (props.busy || !id || productIds.value.includes(id) || !products.value.some(product => product.id === id)) return
+  productIds.value.push(id)
+  quantities.value[id] = 1
+  selectedProduct.value = null
+  productSearch.value = ''
+  localError.value = ''
+  await focusQuantity(id)
+}
+async function focusQuantity(id:string):Promise<void> {
+  await nextTick()
+  table.value?.scrollTo(productIds.value.indexOf(id), 'center')
+  await nextTick()
+  const field = document.getElementById(`order-quantity-${id}`)
+  field?.scrollIntoView({ block:'nearest', inline:'nearest' })
+  field?.focus({ preventScroll:true })
+}
+async function removeProduct(id:string):Promise<void> {
+  if (props.busy) return
+  const index = productIds.value.indexOf(id)
+  if (index < 0) return
+  productIds.value.splice(index, 1)
+  delete quantities.value[id]
+  localError.value = ''
+  await nextTick()
+  const nextId = productIds.value[Math.min(index, productIds.value.length - 1)]
+  if (nextId) await focusQuantity(nextId)
+  else productSelect.value?.focus()
+}
+function resetDraft():void {
+  productIds.value = []
+  quantities.value = {}
+  selectedProduct.value = null
+  productSearch.value = ''
+  arrivalDay.value = earliest.value
+  localError.value = ''
+}
+async function restoreFocus():Promise<void> {
+  const target = opener
+  if (!target || visible.value || !dialogHidden.value || props.busy) return
+  await nextTick()
+  if (target !== opener || !target.isConnected || visible.value || props.busy || target.hasAttribute('disabled')) return
+  // The parent dialog can scroll while the nested form is open. Reveal its
+  // opener before restoring focus so keyboard users do not return off-screen.
+  target.scrollIntoView({ block:'nearest', inline:'nearest' })
+  target.focus({ preventScroll:true })
+  opener = null
+}
+function didHide():void {
+  dialogHidden.value = true
+  if (committed) { resetDraft(); committed = false }
+  void restoreFocus()
+}
 async function showError(message:string):Promise<void> {
   localError.value = message
   await nextTick()
   ;(errorSummary.value?.$el as HTMLElement | undefined)?.focus()
 }
 function submit():void {
-  if (props.busy) return
+  if (props.busy || submitted.value) return
   if (!props.state.location) { void showError('Сначала откройте торговую точку.'); return }
+  if (!rows.value.length) { void showError('Добавьте хотя бы один товар.'); return }
+  const invalidQuantity = rows.value.find(product => quantityRule(quantities.value[product.id]) !== true)
+  if (invalidQuantity) { localError.value = 'Введите целое количество от 1'; void focusQuantity(invalidQuantity.id); return }
   if (total.value === null) { void showError('Проверьте количества: сумма заказа выходит за допустимый диапазон.'); return }
-  const lines = products.value.map(product => ({ productId:product.id, quantity:Number(quantities.value[product.id] ?? 0) })).filter(line => line.quantity > 0)
-  if (!lines.length) { void showError('Укажите количество хотя бы одного товара.'); return }
-  if (dateRule(arrivalDay.value) !== true) { void showError(`Ближайшая поставка: день ${earliest.value}.`); return }
-  if (deficit.value > 0) { void showError(`Недостаточно доступных денег: не хватает ${money(deficit.value)}.`); return }
+  if (dateRule(arrivalDay.value) !== true) { void showError(String(dateRule(arrivalDay.value))); return }
+  if (deficit.value === null || deficit.value > 0) { void showError(`Недостаточно доступных денег${deficit.value === null ? '.' : `: не хватает ${money(deficit.value)}.`}`); return }
   localError.value = ''
-  emit('action', { type:'order-products', lines, arrivalDay:Number(arrivalDay.value) }, 'Заказ запланирован, деньги зарезервированы')
+  feedbackAtOpen.value = props.feedback
+  submitted.value = true
+  emit('action', { type:'order-products', lines:rows.value.map(product => ({ productId:product.id, quantity:Number(quantities.value[product.id]) })), arrivalDay:Number(arrivalDay.value) }, 'Заказ запланирован, деньги зарезервированы')
 }
-watch(() => props.state.location?.id, () => {
-  quantities.value = Object.fromEntries(products.value.map(product => [product.id, 0]))
-  arrivalDay.value = earliest.value
-  localError.value = ''
-}, { immediate:true })
-watch(products, items => { for (const product of items) quantities.value[product.id] ??= 0 })
+watch(() => props.state.location?.id, () => { resetDraft(); submitted.value = false; feedbackAtOpen.value = props.feedback }, { immediate:true })
+watch(visible, isVisible => {
+  if (!isVisible) return
+  const active = document.activeElement
+  // QBtn can focus its inner focus-helper after a pointer click. Restore the
+  // actual button once it is enabled again, rather than that tabindex=-1 child.
+  opener = active instanceof HTMLElement ? active.closest<HTMLElement>('button, [role="button"]') ?? active : null
+  dialogHidden.value = false
+  submitted.value = false
+  committed = false
+  feedbackAtOpen.value = props.feedback
+})
 watch(() => props.feedback, async feedback => {
-  if (feedback?.type === 'error') {
+  if (!visible.value || !submitted.value || feedback === feedbackAtOpen.value) return
+  if (feedback?.type === 'success') {
+    submitted.value = false
+    committed = true
+    visible.value = false
+  } else if (feedback?.type === 'error') {
+    submitted.value = false
     localError.value = ''
     await nextTick()
     ;(errorSummary.value?.$el as HTMLElement | undefined)?.focus()
   }
 })
+watch(() => props.busy, busy => { if (!busy) void restoreFocus() })
+async function labelTable():Promise<void> {
+  await nextTick()
+  // Quasar 2.36 puts ARIA attributes on its wrapper (T030/T032 exception).
+  // Name its generated native table without replacing QTable or its virtualization.
+  ;(table.value?.$el as HTMLElement | undefined)?.querySelector('table')?.setAttribute('aria-labelledby', 'product-order-title')
+}
+watch([visible, table, () => rows.value.length, () => props.state.location?.id], () => { void labelTable() }, { flush:'post' })
 </script>
 
 <template>
-  <q-dialog v-model="visible" :maximized="$q.screen.lt.sm || $q.screen.height < 600" aria-labelledby="product-order-title">
+  <q-dialog v-model="visible" :maximized="compact" :persistent="pending" aria-labelledby="product-order-title" @show="labelTable" @hide="didHide">
     <q-card class="hud-dialog column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm">
-        <h2 id="product-order-title" class="text-h6 q-ma-none col">Заказ товаров · {{ state.location?.name }}</h2>
-        <q-btn flat label="Закрыть" color="primary" v-close-popup />
+      <q-card-section class="row items-center no-wrap q-py-sm col-auto">
+        <h2 id="product-order-title" tabindex="-1" data-autofocus class="text-h6 q-ma-none col ellipsis">Заказ товаров · {{ state.location?.name }}</h2>
+        <q-btn flat label="Закрыть" color="primary" padding="12px 16px" class="col-auto" :disable="pending" v-close-popup />
       </q-card-section>
       <q-separator />
       <q-card-section class="col scroll">
         <q-form :aria-busy="pending" @submit="submit">
           <q-banner v-if="error" ref="errorSummary" id="order-products-error" role="alert" tabindex="-1" class="bg-red-1 text-negative q-mb-md">{{ error }}</q-banner>
-          <p id="product-order-help">Укажите количество нужных товаров. Все строки прибудут вместе; полная сумма будет зарезервирована до поставки.</p>
-          <q-table flat bordered :rows="products" :columns="columns" row-key="id" :grid="$q.screen.lt.sm" wrap-cells :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" hide-bottom no-data-label="В каталоге пока нет товаров" aria-labelledby="product-order-title">
+          <div class="row items-start q-col-gutter-sm q-mb-md">
+            <q-select ref="productSelect" v-model="selectedProduct" class="col" outlined use-input emit-value map-options :input-debounce="0" :options="productOptions" label="Товар для заказа" :disable="busy" @filter="filterProducts" />
+            <div class="col-auto"><q-btn color="primary" label="Добавить товар" padding="16px" :disable="busy || !selectedProduct" @click="addProduct" /></div>
+          </div>
+          <q-table ref="table" flat bordered virtual-scroll :table-style="tableStyle" :virtual-scroll-item-size="88" :rows="rows" :columns="columns" row-key="id" wrap-cells separator="cell" :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" hide-pagination no-data-label="Добавьте товары в заказ" aria-labelledby="product-order-title">
             <template #body-cell-name="cell"><q-td :props="cell"><strong>{{ cell.row.name }}</strong><div class="text-caption">{{ cell.row.description }}</div></q-td></template>
             <template #body-cell-basePrice="cell"><q-td :props="cell">{{ money(cell.row.basePrice) }}</q-td></template>
-            <template #body-cell-quantity="cell"><q-td :props="cell"><q-input outlined v-model="quantities[cell.row.id]" type="number" min="0" step="1" :label="`Количество: ${cell.row.name}`" :rules="[quantityRule]" lazy-rules :disable="busy" aria-describedby="product-order-help order-products-error" /></q-td></template>
+            <template #body-cell-quantity="cell"><q-td :props="cell"><q-input :for="`order-quantity-${cell.row.id}`" borderless dense v-model="quantities[cell.row.id]" type="number" min="1" step="1" :aria-label="`Количество: ${cell.row.name}`" :rules="[quantityRule]" lazy-rules :disable="busy" :aria-describedby="error ? 'order-products-error' : undefined" @update:model-value="localError = ''" /></q-td></template>
             <template #body-cell-subtotal="cell"><q-td :props="cell">{{ subtotal(cell.row.id, cell.row.basePrice) === null ? 'Проверьте количество' : money(subtotal(cell.row.id, cell.row.basePrice)!) }}</q-td></template>
-            <template #item="item">
-              <div class="col-12 q-py-sm"><q-card flat bordered><q-card-section>
-                <h3 class="text-subtitle1 text-weight-bold q-ma-none">{{ item.row.name }}</h3>
-                <p class="text-caption q-mt-xs">{{ item.row.description }}</p>
-                <p>Цена за единицу: {{ money(item.row.basePrice) }}</p>
-                <q-input outlined v-model="quantities[item.row.id]" type="number" min="0" step="1" :label="`Количество: ${item.row.name}`" :rules="[quantityRule]" lazy-rules :disable="busy" aria-describedby="product-order-help order-products-error" />
-                <p class="q-mb-none">Сумма: {{ subtotal(item.row.id, item.row.basePrice) === null ? 'Проверьте количество' : money(subtotal(item.row.id, item.row.basePrice)!) }}</p>
-              </q-card-section></q-card></div>
-            </template>
+            <template #body-cell-remove="cell"><q-td :props="cell"><q-btn flat color="negative" icon="delete" :aria-label="`Удалить: ${cell.row.name}`" padding="12px" :disable="busy" @click="removeProduct(cell.row.id)" /></q-td></template>
           </q-table>
-          <q-input class="q-mt-md" outlined v-model="arrivalDay" type="number" :min="earliest" step="1" label="Общий день прибытия" :hint="`Ближайшая поставка: день ${earliest}`" :rules="[dateRule]" reactive-rules lazy-rules :disable="busy" aria-describedby="product-order-help order-products-error" />
-          <p>Доступно: <strong>{{ money(available(state)) }}</strong> · Уже в резерве: {{ money(state.location?.reserved ?? 0) }}</p>
-          <p class="text-subtitle1">Итого: <strong data-testid="product-order-total">{{ total === null ? 'Проверьте количество' : money(total) }}</strong><span v-if="deficit > 0" class="text-negative"> · Не хватает {{ money(deficit) }}</span></p>
-          <q-btn color="primary" type="submit" label="Подтвердить заказ" :loading="pending" :disable="busy || !state.location || !products.length" />
-          <action-feedback id="order-products-feedback" :feedback="feedback?.type === 'success' ? feedback : undefined" :pending="pending" />
+          <q-input class="q-mt-md" outlined v-model="arrivalDay" type="number" :min="earliest" step="1" label="День прибытия" :rules="[dateRule]" reactive-rules lazy-rules :disable="busy" :aria-describedby="error ? 'order-products-error' : undefined" />
+          <p class="text-subtitle1">Итого: <strong data-testid="product-order-total">{{ total === null ? 'Проверьте количество' : money(total) }}</strong></p>
+          <q-btn color="primary" type="submit" label="Подтвердить заказ" padding="12px 16px" :loading="pending" :disable="busy || !state.location || !rows.length" />
         </q-form>
       </q-card-section>
     </q-card>

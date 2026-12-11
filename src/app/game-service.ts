@@ -1,6 +1,6 @@
 import { applyActionCooperatively, type Action } from '../game-core/actions'
-import { demoConfig, type GameConfig } from '../game-core/game-config'
-import { newGame, normalizeGame, validateGameState, type GameState } from '../game-core/game-state'
+import { demoConfig, moneyConfig, type GameConfig } from '../game-core/game-config'
+import { newGame, normalizeGame, migrateMoneyState, validateGameState, type GameState } from '../game-core/game-state'
 import type { GameRepository } from '../persistence/game-repository'
 export class GameService {
   state: GameState | null = null
@@ -10,23 +10,32 @@ export class GameService {
   private clockLast = 0
   private clockElapsed = 0
   private clockQueued = false
-  constructor(private readonly repository: GameRepository, private readonly config: GameConfig = demoConfig) {}
-  private validate(state:GameState):void {
-    const retail=this.config.retail
+  constructor(private readonly repository: GameRepository, private config: GameConfig = demoConfig) {}
+  private validate(state:GameState, config=this.config):void {
+    const retail=config.retail
     validateGameState(state,retail?.products,retail?.markup)
   }
   async initialize(): Promise<GameState> {
-    let state = await this.repository.load()
-    if (!state) {
-      const retail=this.config.retail
-      state = newGame(this.config.ownerStart, retail ? {initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed} : undefined)
-      this.validate(state)
-      await this.repository.save(state, null)
+    const loaded = await this.repository.load()
+    const oldScale=this.config.moneyVersion===3?1:this.config.retail?.minorUnitsPerKrd??1
+    const config=moneyConfig(this.config)
+    let state:GameState
+    if(!loaded){
+      const retail=config.retail
+      state=newGame(config.ownerStart,retail?{initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed}:undefined)
+      this.validate(state,config)
+      await this.repository.save(state,null)
+      state=normalizeGame(state)
+    }else if(loaded.version<4){
+      state=migrateMoneyState(loaded,oldScale)
+      this.validate(state,config)
+      await this.repository.save(state,loaded.revision)
+    }else{
+      state=normalizeGame(structuredClone(loaded))
+      this.validate(state,config)
     }
-    // Keep even repositories that return a shared object untouched on validation failure.
-    state = normalizeGame(structuredClone(state))
-    this.validate(state)
-    this.state = state
+    this.config=config
+    this.state=state
     return state
   }
   private enqueue<T>(work:()=>Promise<T>):Promise<T> {
@@ -34,17 +43,21 @@ export class GameService {
     this.pending=operation.then(()=>undefined,()=>undefined)
     return operation
   }
-  private async commit(action:Action,signal?:AbortSignal):Promise<GameState> {
+  private async commit(action:Action,signal?:AbortSignal,onCommitStart?:()=>void):Promise<GameState> {
       if (!this.state) throw new Error('Игра ещё загружается')
       const previous = this.state
       const next = await applyActionCooperatively(previous, action, this.config, signal)
+      if(signal?.aborted)throw new DOMException('Моделирование отменено','AbortError')
       this.validate(next)
+      onCommitStart?.()
+      // A synchronous hook may itself cancel; after this check there is no await before save.
+      if(signal?.aborted)throw new DOMException('Моделирование отменено','AbortError')
       await this.repository.save(next, previous.revision)
       this.state = next
       return next
   }
-  dispatch(action: Action, signal?:AbortSignal): Promise<GameState> {
-    return this.enqueue(()=>this.commit(action,signal))
+  dispatch(action: Action, signal?:AbortSignal, onCommitStart?:()=>void): Promise<GameState> {
+    return this.enqueue(()=>this.commit(action,signal,onCommitStart))
   }
 
   /** Begin a live session. Call stopClock on unmount; closed time is never replayed. */

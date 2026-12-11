@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { available, type GameState } from '../game-core/game-state'
-import { levelDescriptor, tradingHours, type GameConfig } from '../game-core/game-config'
-import type { CommittedSale } from './scene-presentation'
+import { available, locationPalette, type GameState } from '../game-core/game-state'
+import { dayPhaseAt, levelDescriptor, type GameConfig } from '../game-core/game-config'
+import { formatMoney } from '../game-core/ledger'
+import { visitsAfterCommit, type CommittedSale, type CommittedVisit } from './scene-presentation'
 import SceneBackground from './scene-background.vue'
 import SceneBuilding from './scene-building.vue'
 import SceneCustomer from './scene-customer.vue'
 
 const props = withDefaults(defineProps<{ state:GameState; notice:string; config:GameConfig; sale:CommittedSale|null; busy?:boolean; suppressVisits?:boolean }>(), { busy:false, suppressVisits:false })
-const emit = defineEmits<{ cash:[] }>()
+const emit = defineEmits<{ cash:[]; 'visit-result':[visit:CommittedVisit] }>()
 const descriptor = computed(() => levelDescriptor(props.config, props.state.location?.level ?? 'kiosk'))
-const neighbors = computed(() => (props.state.locations ?? []).filter(location => location.id !== props.state.selectedLocationId).slice(0, 2))
-const night = computed(() => { const hours = tradingHours(props.config); return props.state.hour < hours.start || props.state.hour >= hours.end })
+const phase = computed(() => dayPhaseAt(props.config, props.state.hour))
+const night = computed(() => phase.value === 'night')
+const palette = computed(() => props.state.location?.palette ?? locationPalette(props.state.location?.id ?? props.state.selectedLocationId ?? 'location-1'))
+const backgroundClass = computed(() => ({morning:'bg-amber-1',day:'bg-green-1',evening:'bg-deep-orange-2',night:'bg-blue-grey-10'})[phase.value])
 const art = ref<SVGSVGElement|null>(null)
 const opening = ref<HTMLElement|null>(null)
 const openingFrame = ref({ width:300, height:118 })
@@ -41,17 +44,18 @@ onBeforeUnmount(() => { resizeObserver?.disconnect(); window.removeEventListener
 const camera = computed(() => {
   const { width, height } = artFrame.value
   const buildingWidth = descriptor.value.scene === 'store' ? 350 : 238
-  const topInset = props.state.location ? Math.min(compactCash.value ? 68 : 98, height * .3) : 18
-  // Keep a quarter of each neighboring facade in frame while the selected facade
-  // still occupies most of the row. The same scale applies to every building.
-  const horizontalSpan = neighbors.value.length ? buildingWidth * 1.5 + 40 : buildingWidth + 120
+  // On a tall phone the facade sits below the full action rail. A short scene
+  // instead uses the space to its left; the continuous inset prevents jumps.
+  const topInset = props.state.location ? Math.min(width < 600 ? 216 : 98, height * (width < 600 ? .5 : .3)) : 18
+  // Only the selected facade is framed; adding or changing other points cannot zoom it.
+  const horizontalSpan = buildingWidth + 120
   // HUD rows have compact breakpoints. A continuous viewport budget keeps a
   // one-pixel resize from abruptly zooming the scene when those rows change size.
   const continuousHeightBudget = props.state.location ? Math.max(40, (viewportHeight.value - 160) * .65) : Infinity
   const scale = Math.max(.01, Math.min(width / horizontalSpan, Math.max(1, height - topInset - 20) / 218, continuousHeightBudget / 218, 2))
   const viewWidth = width / scale, viewHeight = height / scale
   // On a short phone scene, use the space alongside the card instead of covering the facade.
-  const centerX = props.state.location && !neighbors.value.length && !compactCash.value && width < 600 && height < 300
+  const centerX = props.state.location && !compactCash.value && width < 600 && height < 300
     ? Math.max(buildingWidth * scale / 2 + 12, (width - 210) / 2)
     : width / 2
   const left = 320 - centerX / scale, top = 116 - topInset / scale
@@ -63,68 +67,81 @@ const openingPosition = computed(() => {
   const y = (247 - camera.value.top) * camera.value.scale
   return { left:`${Math.max(8, Math.min(width - openingFrame.value.width - 8, x - openingFrame.value.width / 2))}px`, top:`${Math.max(8, Math.min(height - openingFrame.value.height - 8, y - openingFrame.value.height / 2))}px`, maxHeight:`${Math.max(44, height - 16)}px` }
 })
-function neighborOffset(index:number, level:'kiosk'|'store') {
-  const selected = descriptor.value.scene === 'store' ? {left:145,right:495} : {left:201,right:439}
-  const neighbor = level === 'store' ? {left:145,right:495} : {left:201,right:439}
-  return index === 0 ? selected.left - 20 - neighbor.right : selected.right + 20 - neighbor.left
-}
-const locationCount = computed(() => props.state.locations?.length ?? 0)
-const latest = computed(() => [...props.state.entries].reverse().find(entry => entry.locationId === props.state.selectedLocationId && (entry.kind === 'Продажа' || entry.kind === 'Поставка')))
-const status = computed(() => {
-  if (props.notice.includes('Недостаточно товара')) return props.notice
-  if (latest.value?.kind === 'Продажа') return `Продано ${latest.value.quantity} шт. · день ${latest.value.day}`
-  if (latest.value?.kind === 'Поставка') return `Поставка ${latest.value.quantity} шт. · день ${latest.value.day}`
-  return ''
-})
-function money(value:number):string { return `${(value / (props.config.retail?.minorUnitsPerKrd ?? 1)).toLocaleString('ru-RU', {maximumFractionDigits:6})} ${props.config.retail?.currency ?? 'KRD'}` }
+function money(value:number):string { return `${formatMoney(value)} ${props.config.retail?.currency ?? 'KRD'}` }
 
-const visibleCustomer = ref<{id:string; purchased:boolean}|null>(null)
+type CustomerPhase='approach'|'waiting'|'leave'
+type CustomerPresentation={id:string; purchased:boolean; visit?:CommittedVisit; side:'left'|'right'; phase:CustomerPhase}
+const visibleCustomer = ref<CustomerPresentation|null>(null)
+const customerQueue:CustomerPresentation[]=[]
 let customerTimer:ReturnType<typeof setTimeout>|undefined
-function clearCustomer() { clearTimeout(customerTimer); visibleCustomer.value = null }
-function showCustomer(id:string, purchased:boolean) {
-  clearCustomer()
-  visibleCustomer.value = { id, purchased }
-  customerTimer = setTimeout(clearCustomer, purchased ? 700 : 1600)
+let reducedMotion=false
+let motionQuery:MediaQueryList|undefined
+function updateMotion(){reducedMotion=motionQuery?.matches??false}
+onMounted(()=>{motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');updateMotion();motionQuery.addEventListener('change',updateMotion)})
+function clearCustomer() { clearTimeout(customerTimer); customerQueue.length=0; visibleCustomer.value = null }
+function nextCustomer() {
+  clearTimeout(customerTimer)
+  const customer=customerQueue.shift()
+  visibleCustomer.value=customer??null
+  if(!customer)return
+  if(!customer.visit){customerTimer=setTimeout(nextCustomer,700);return}
+  // Result data is already committed. Each queued visit gets one result, even
+  // when no ledger sale exists, without consuming the game's random generator.
+  const approach=reducedMotion?0:600
+  customerTimer=setTimeout(()=>{
+    if(!visibleCustomer.value)return
+    visibleCustomer.value.phase='waiting'
+    emit('visit-result',customer.visit!)
+    customerTimer=setTimeout(()=>{
+      if(!visibleCustomer.value)return
+      visibleCustomer.value.phase='leave'
+      customerTimer=setTimeout(nextCustomer,reducedMotion?0:600)
+    },1500)
+  },approach)
 }
-// Not immediate: loading, changing location and reopening the app never replay visits.
-watch(() => [props.sale, props.state.visitors] as const, ([sale, visits], [previousSale, previousVisits]) => {
+const customerOffset=computed(()=>{
+  const customer=visibleCustomer.value
+  if(!customer)return '0px'
+  const anchor=descriptor.value.scene==='store'?395:337
+  return `${customer.side==='left'?camera.value.left-anchor-40:camera.value.right-anchor+40}px`
+})
+// Non-immediate immutable snapshots are the event boundary. Merely loading or
+// selecting a point cannot replay its persisted completed visits.
+watch(() => [props.state,props.sale] as const, ([state,sale],[previous,previousSale]) => {
   if (props.suppressVisits) { clearCustomer(); return }
-  if (sale && sale !== previousSale && sale.locationId === props.state.selectedLocationId) { showCustomer(sale.id, true); return }
-  const previous = new Map((previousVisits ?? []).map(visit => [visit.id, visit.status]))
-  const visit = visits?.findLast(visit => visit.locationId === props.state.selectedLocationId && visit.status === 'completed' && previous.get(visit.id) !== 'completed')
-  if (visit) showCustomer(visit.id, false)
+  if(state.selectedLocationId!==previous.selectedLocationId){clearCustomer();return}
+  for(const visit of visitsAfterCommit(previous,state))customerQueue.push({id:visit.id,purchased:visit.result.outcome==='purchase',visit,side:Math.random()<.5?'left':'right',phase:'approach'})
+  if(sale && sale!==previousSale && sale.locationId===state.selectedLocationId)customerQueue.push({id:sale.id,purchased:true,side:'left',phase:'waiting'})
+  if(!visibleCustomer.value)nextCustomer()
 })
 watch(() => props.suppressVisits, suppressed => { if (suppressed) clearCustomer() })
 watch(() => props.state.selectedLocationId, clearCustomer)
-onBeforeUnmount(clearCustomer)
+onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',updateMotion)})
 </script>
 <template>
-  <section class="svg-store-scene rounded-borders" :class="night ? 'bg-blue-grey-10' : 'bg-green-1'" data-testid="store-scene" :data-time-of-day="night ? 'night' : 'day'" :aria-label="state.location ? `Сцена: ${state.location.name ?? descriptor.name}` : 'Место для первого ларька'">
+  <section class="svg-store-scene rounded-borders" :class="backgroundClass" data-testid="store-scene" :data-time-of-day="phase" :aria-label="state.location ? `Сцена: ${state.location.name ?? descriptor.name}` : 'Место для первого ларька'">
     <svg ref="art" class="svg-scene-art" :viewBox="camera.viewBox" aria-hidden="true" focusable="false">
       <defs><clipPath id="svg-scene-foreground"><rect :x="camera.left" :y="camera.top" :width="camera.right-camera.left" :height="camera.bottom-camera.top" /></clipPath></defs>
-      <scene-background :left="camera.left" :right="camera.right" :top="camera.top" :bottom="camera.bottom" :tree-left="camera.left" :night="night" />
+      <scene-background :left="camera.left" :right="camera.right" :top="camera.top" :bottom="camera.bottom" :tree-left="camera.left" :phase="phase" />
       <g data-scene-layer="locations" clip-path="url(#svg-scene-foreground)">
-        <g v-for="(neighbor, index) in neighbors" :key="neighbor.id" :data-location-id="neighbor.id" :transform="`translate(${neighborOffset(index, levelDescriptor(config, neighbor.level ?? 'kiosk').scene)} 0)`"><scene-building :level="levelDescriptor(config, neighbor.level ?? 'kiosk').scene" /></g>
-        <g v-if="state.location" data-testid="scene-selected-building" :data-location-id="state.selectedLocationId"><scene-building :level="descriptor.scene" /></g>
+        <g v-if="state.location" data-testid="scene-selected-building" :data-location-id="state.selectedLocationId"><scene-building :level="descriptor.scene" :palette="palette" /></g>
         <g v-else data-testid="scene-empty" fill="none" stroke="currentColor" :class="night ? 'text-blue-grey-3' : 'text-green-8'" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7"><path d="M213 299h214M230 299v-91h180v91m-190-91 15-24h170l15 24" /></g>
       </g>
       <rect v-if="night" :x="camera.left" :y="camera.top" :width="camera.right-camera.left" :height="camera.bottom-camera.top" fill="#142B42" opacity=".28" data-testid="scene-night-lighting" />
+      <rect v-else-if="phase === 'morning' || phase === 'evening'" :x="camera.left" :y="camera.top" :width="camera.right-camera.left" :height="camera.bottom-camera.top" fill="currentColor" :class="phase === 'morning' ? 'text-amber-3' : 'text-deep-orange-4'" :opacity="phase === 'morning' ? .06 : .12" :data-testid="`scene-${phase}-lighting`" />
       <g data-scene-layer="transaction" clip-path="url(#svg-scene-foreground)">
-        <g v-if="visibleCustomer" :key="visibleCustomer.id" :data-testid="visibleCustomer.purchased ? 'scene-sale' : 'scene-visitor'" :data-sale-id="visibleCustomer.purchased ? visibleCustomer.id : undefined" :data-visit-id="visibleCustomer.id" :class="visibleCustomer.purchased ? 'scene-sale' : 'scene-visitor'">
-          <scene-customer v-if="visibleCustomer.purchased" :level="descriptor.scene" />
-          <g v-else :transform="descriptor.scene === 'store' ? 'translate(58 0)' : undefined"><ellipse cx="337" cy="303" rx="18" ry="4" fill="#91AD86" /><path d="m330 277-3 23m18-23 3 23" stroke="#294D43" stroke-width="6" stroke-linecap="round" /><path d="M323 246q14-10 27 0l5 34h-37z" fill="#BA6953" stroke="#294D43" stroke-width="2.5" /><circle cx="337" cy="231" r="11" fill="#D6A880" stroke="#294D43" stroke-width="2.5" /></g>
+        <g v-if="visibleCustomer" :key="visibleCustomer.id" :data-testid="visibleCustomer.purchased ? 'scene-sale' : 'scene-visitor'" :data-sale-id="visibleCustomer.purchased ? visibleCustomer.visit?.result.entryIds[0]??visibleCustomer.id : undefined" :data-visit-id="visibleCustomer.visit?.id" :data-visit-phase="visibleCustomer.visit ? visibleCustomer.phase : undefined" :data-visit-side="visibleCustomer.visit ? visibleCustomer.side : undefined" :class="visibleCustomer.visit ? ['scene-customer',`scene-customer-${visibleCustomer.phase}`] : 'scene-sale'" :style="{ '--customer-offset':customerOffset }">
+          <scene-customer :level="descriptor.scene" :purchased="visibleCustomer.purchased && (!visibleCustomer.visit || visibleCustomer.phase!=='approach')" />
         </g>
       </g>
     </svg>
     <div v-if="!state.location" ref="opening" class="svg-scene-opening" :style="openingPosition" data-testid="scene-opening-anchor"><slot name="opening" /></div>
-    <template v-else>
-      <div class="svg-scene-labels row q-gutter-xs"><q-badge role="generic" color="teal-9" data-testid="scene-level">{{ descriptor.name }}</q-badge><q-badge v-if="locationCount > 1" role="generic" color="teal-1" text-color="teal-10" data-testid="scene-network">Сеть · {{ locationCount }} {{ locationCount < 5 ? 'точки' : 'точек' }}</q-badge></div>
-      <q-btn class="svg-scene-cash q-pa-sm" :class="{ 'svg-scene-cash-compact':compactCash }" color="white" text-color="grey-10" no-caps unelevated :disable="busy" aria-label="Открыть кассу точки" data-testid="cash-scene-launcher" @click="emit('cash')">
-        <span v-if="compactCash" class="row items-center justify-between full-width no-wrap text-left q-gutter-x-sm"><span class="text-subtitle2">Касса</span><span class="column"><span class="text-caption">Доступно</span><strong data-testid="cash-scene-available">{{ money(available(state)) }}</strong></span><span class="column"><span class="text-caption">Резерв</span><span data-testid="cash-scene-reserved">{{ money(state.location.reserved) }}</span></span></span>
-        <span v-else class="column items-stretch full-width text-left"><span class="text-subtitle2">Касса</span><span class="row justify-between no-wrap q-gutter-x-md"><span class="text-caption">Доступно</span><strong data-testid="cash-scene-available">{{ money(available(state)) }}</strong></span><span class="row justify-between no-wrap q-gutter-x-md"><span class="text-caption">Резерв</span><span data-testid="cash-scene-reserved">{{ money(state.location.reserved) }}</span></span></span>
+    <nav v-else aria-label="Действия магазина" class="svg-scene-actions column no-wrap" data-testid="scene-actions">
+      <q-btn id="cash-hud-launcher" class="svg-scene-cash bg-white" flat color="primary" no-caps :disable="busy" aria-label="Касса" aria-describedby="cash-scene-amount" aria-haspopup="dialog" data-testid="cash-scene-launcher" @click="emit('cash')">
+        <span class="column items-center full-width no-wrap"><span>Касса</span><strong id="cash-scene-amount" data-testid="cash-scene-available">{{ money(available(state)) }}</strong></span>
       </q-btn>
-      <q-badge v-if="status" role="generic" class="svg-scene-status" color="white" text-color="grey-10" data-testid="scene-status">{{ status }}</q-badge>
-    </template>
+      <slot name="actions" />
+    </nav>
   </section>
 </template>
 <style scoped>
@@ -137,15 +154,21 @@ onBeforeUnmount(clearCustomer)
 .svg-scene-opening :deep(.q-btn){min-height:44px}
 .svg-scene-opening :deep(.q-banner){padding:8px;min-height:0}
 .svg-scene-opening :deep(.q-banner__content){font-size:12px;line-height:1.35}
-.svg-scene-labels{position:absolute;top:10px;left:10px;max-width:calc(100% - 230px)}
-.svg-scene-cash{position:absolute;top:8px;right:8px;min-height:44px;min-width:190px;max-width:calc(100% - 16px)}
-.svg-scene-cash strong,.svg-scene-cash [data-testid="cash-scene-reserved"]{font-variant-numeric:tabular-nums;white-space:nowrap}
-.svg-scene-cash-compact{left:8px;min-width:0!important;padding:4px 8px!important}
-.svg-scene-status{position:absolute;bottom:8px;left:8px;max-width:calc(100% - 16px);white-space:normal;line-height:1.3}
+/* Exception: scene-space HUD rail keeps every Quasar action visible over the
+   scene. Its DOM order is the visual order, including the single cash opener. */
+.svg-scene-actions{position:absolute;z-index:2;top:8px;right:8px;width:var(--scene-actions-width,clamp(104px,15vw,184px));max-width:calc(100% - 16px);gap:8px}
+.svg-scene-actions :deep(.q-btn){min-width:0;min-height:44px;padding:4px 8px;flex:0 0 auto}
+.svg-scene-actions :deep(.q-btn__content){font-size:13px;line-height:16px;min-width:0}
+.svg-scene-cash{min-height:44px}
+.svg-scene-cash strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scene-sale{animation:completed-purchase 700ms ease-out both;pointer-events:none}
-.scene-visitor{animation:visit-store 1600ms ease-in-out both;pointer-events:none}
+.scene-customer{pointer-events:none}
+.scene-customer-approach{animation:customer-approach 600ms ease-out both}
+.scene-customer-leave{animation:customer-leave 600ms ease-in both}
 @keyframes completed-purchase{0%{opacity:0;transform:translateX(-22px)}25%,60%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(24px)}}
-@keyframes visit-store{0%{opacity:0;transform:translateX(-45px)}30%,65%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(45px)}}
-@media(max-width:399px){.svg-scene-cash{min-width:172px;padding:6px}.svg-scene-labels{max-width:calc(100% - 194px)}}
-@media(prefers-reduced-motion:reduce){.scene-sale,.scene-visitor{animation:none}}
+/* Exception: scene-space movement follows the SVG camera, and has no Quasar equivalent. */
+@keyframes customer-approach{from{transform:translateX(var(--customer-offset))}to{transform:translateX(0)}}
+@keyframes customer-leave{from{transform:translateX(0)}to{transform:translateX(var(--customer-offset))}}
+@media(max-height:500px){.svg-scene-actions{gap:4px}}
+@media(prefers-reduced-motion:reduce){.scene-sale,.scene-customer{animation:none}}
 </style>

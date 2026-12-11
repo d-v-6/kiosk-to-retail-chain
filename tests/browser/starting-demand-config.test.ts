@@ -1,4 +1,5 @@
-import { openHud, closeHud, selectQuasar } from './hud-helpers'
+import {prepareAction,prepareLegacyRule} from './audit-helpers'
+import { openInitialLocation, openHud, closeHud, selectQuasar } from './hud-helpers'
 import {expect,test} from '@playwright/test'
 import {config,stored} from './audit-helpers'
 
@@ -16,11 +17,11 @@ for(const scenario of [
   ;(window as Window&{__retailTestConfig?:unknown}).__retailTestConfig=JSON.parse(localStorage.getItem(key)!)
  },{key:fixtureConfigKey,value:activeConfig})
  await page.goto('/');await expect(page.getByTestId('owner')).toHaveText('1000')
- await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+ await openInitialLocation(page)
  await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await expect(page.getByTestId('cash')).toHaveText('400')
- await openHud(page,'Автозаказ'); await page.getByLabel('Время проверки (игровое, часы)').fill('10:00')
- await openHud(page,'Автозаказ'); await page.getByLabel('Минимальный прогнозируемый запас').fill('20')
- await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Включить правило'}).click();await openHud(page,'Автозаказ'); await expect(page.getByText('Статус: Включено',{exact:true})).toBeVisible()
+ await prepareLegacyRule(page,10,20); await openHud(page,'Автозаказ'); await page.getByLabel('Время старого правила').fill('10:00')
+ await openHud(page,'Автозаказ'); await page.getByLabel('Минимум старого правила').fill('20')
+ await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Сохранить старое правило'}).click();await openHud(page,'Автозаказ'); await expect(page.getByRole('switch',{name:'Старое динамическое правило активно'})).toBeChecked()
  const beforeCheck=await stored(page)
  expect(beforeCheck.location.automation).toMatchObject({enabled:true,hour:10,minimum:20,lastCheckedDay:null})
  expect(beforeCheck.location.orders).toEqual([])
@@ -37,14 +38,13 @@ for(const scenario of [
   await openHud(page,'Прогноз'); const observed={phase,configured,current:(await panel.getByTestId('demand-current').textContent())!.trim(),preview:await preview.textContent(),panel:await panel.textContent()}
   await testInfo.attach(`${phase}.json`,{body:JSON.stringify(observed),contentType:'application/json'})
   expect.soft(observed.current,`${phase}: current forecast must use active startingDemand`).toBe(`${scenario.startingDemand}.00`)
-  expect.soft(observed.preview,`${phase}: preview must agree with the real auto-order quantity`).toContain(`ожидается ${scenario.startingDemand}, в пути 0, прогноз остатка -${scenario.startingDemand}, автозаказ ${scenario.quantity} шт.`)
+  expect.soft(observed.preview,`${phase}: preview must agree with the real auto-order quantity`).toContain(`ожидается ${scenario.startingDemand}, в пути 0, прогноз остатка -${scenario.startingDemand}, динамический прежний автозаказ ${scenario.quantity} шт.`)
  }
  await observePreview('before-reload')
- await page.reload();await expect(page.getByTestId('cash')).toHaveText('400');await openHud(page,'Автозаказ'); await expect(page.getByText('Статус: Включено',{exact:true})).toBeVisible()
+ await page.reload();await expect(page.getByTestId('cash')).toHaveText('400');await openHud(page,'Автозаказ'); await expect(page.getByRole('switch',{name:'Старое динамическое правило активно'})).toBeChecked()
  expect(await stored(page)).toEqual(beforeCheck)
  await observePreview('after-reload-before-check')
- await openHud(page,'Автозаказ'); await page.getByLabel('Игровых дней').fill('1');await openHud(page,'Автозаказ'); await page.getByLabel('Покупателей в день').fill('0')
- await openHud(page,'Автозаказ'); await page.getByRole('button',{name:'Создать поток покупок'}).click();await expect(page.getByRole('status')).toHaveText('Игровые дни смоделированы')
+ await prepareAction(page,{type:'simulate',days:1,customers:0})
  await expect(page.getByTestId('cash')).toHaveText(String(scenario.cash));await expect(page.getByTestId('reserved')).toHaveText('0');await expect(page.getByTestId('stock')).toHaveText(String(scenario.quantity))
  const afterCheck=await stored(page)
  expect(afterCheck.location.orders).toHaveLength(1)
@@ -53,7 +53,7 @@ for(const scenario of [
  const deliveries=afterCheck.entries.filter((entry:any)=>entry.kind==='Поставка')
  expect(deliveries).toHaveLength(1);expect(deliveries[0]).toMatchObject({locationId:afterCheck.selectedLocationId,detail:order.id,quantity:scenario.quantity,amount:scenario.amount,cashDelta:-scenario.amount,stockDelta:scenario.quantity})
  const autoRow=page.getByRole('row').filter({has:page.getByRole('cell',{name:'Автозаказ',exact:true})})
- await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(2)).toHaveText(String(scenario.quantity));await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(3)).toHaveText(String(scenario.amount));await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(5)).toHaveText('Выполнен');await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(6)).toContainText(`спрос ${scenario.startingDemand}.00/день`)
+ await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(2)).toHaveText(String(scenario.quantity));await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(3)).toHaveText(`${scenario.amount} KRD`);await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(5)).toHaveText('Выполнен');await openHud(page,'Автозаказ'); await expect(autoRow.getByRole('cell').nth(6)).toContainText(`спрос ${scenario.startingDemand}.00/день`)
  const deliveryRow=page.getByTestId('operation-journal').getByRole('row').filter({has:page.getByRole('cell',{name:'Поставка',exact:true})})
  await openHud(page,'Журнал'); await expect(deliveryRow.getByRole('cell').nth(3)).toHaveText(`${scenario.amount} KRD`);await openHud(page,'Журнал'); await expect(deliveryRow.getByRole('cell').nth(6)).toHaveText(`+${scenario.quantity}`)
  await page.reload();await expect(page.getByTestId('stock')).toHaveText(String(scenario.quantity));expect(await stored(page)).toEqual(afterCheck)

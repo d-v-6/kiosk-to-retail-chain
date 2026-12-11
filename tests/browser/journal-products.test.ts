@@ -1,3 +1,4 @@
+import {openHud} from './hud-helpers'
 import { expect, test } from '@playwright/test'
 import { applyAction, type Action } from '../../src/game-core/actions'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
@@ -23,8 +24,8 @@ test('журнал показывает остатки, поставки и по
   ]
   for(const action of actions) state=applyAction(state,action,config)
   await seed(page,state)
-  await page.getByRole('button',{name:'Журнал',exact:true}).click()
-  const dialog=page.getByRole('dialog',{name:'Журнал',exact:true})
+  await openHud(page,'Журнал')
+  const dialog=page.getByRole('dialog',{name:'Статистика',exact:true})
   await expect(dialog).toBeVisible()
   await expect(dialog.getByTestId('inventory-row').filter({hasText:'Минеральная вода'})).toContainText('Остаток 2 · В пути 0 · Закупка 5 KRD')
   await expect(dialog.getByTestId('inventory-row').filter({hasText:'Сок'})).toContainText('Остаток 0 · В пути 3 · Закупка 8 KRD')
@@ -36,5 +37,5 @@ test('журнал показывает остатки, поставки и по
   await expect(delivery).toContainText('Минеральная вода')
   await expect(delivery).toContainText('10 KRD')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button',{name:'Журнал',exact:true})).toBeFocused()
+  await expect(page.getByRole('button',{name:'Статистика',exact:true})).toBeFocused()
 })

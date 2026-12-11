@@ -7,30 +7,26 @@ import type { FeedbackMap } from './action-feedback'
 import type { Action } from '../game-core/actions'
 import { levelDescriptor, type GameConfig } from '../game-core/game-config'
 import { transitionEligibility } from '../game-core/location-growth'
+import { formatMoney, parseMoneyInput, sumMoney } from '../game-core/ledger'
 const props=defineProps<{state:GameState;busy:boolean;config:GameConfig;feedback:FeedbackMap;activeArea:string}>();const emit=defineEmits<{action:[action:Action,message:string];products:[]}>()
 const visible = defineModel<boolean>({default:false})
 const $q = useQuasar()
-const purchase=ref(props.state.location?.purchasePrice??props.config.purchasePrice),sale=ref(props.state.location?.salePrice??props.config.salePrice)
-watch(()=>props.state.selectedLocationId,()=>{purchase.value=props.state.location?.purchasePrice??props.config.purchasePrice;sale.value=props.state.location?.salePrice??props.config.salePrice})
+const purchase=ref(String(props.state.location?.purchasePrice??props.config.purchasePrice)),sale=ref(String(props.state.location?.salePrice??props.config.salePrice)),priceError=ref('')
+watch(()=>props.state.selectedLocationId,()=>{purchase.value=String(props.state.location?.purchasePrice??props.config.purchasePrice);sale.value=String(props.state.location?.salePrice??props.config.salePrice);priceError.value=''})
 const eligibility=computed(()=>transitionEligibility(props.state,props.config))
 const targetName=computed(()=>eligibility.value.transition ? levelDescriptor(props.config,eligibility.value.transition.to).name : '')
 const upgradeLabel=computed(()=>targetName.value==='Магазин' ? 'Улучшить до магазина' : `Улучшить до «${targetName.value}»`)
-const locations=computed(()=>props.state.locations??(props.state.location?[props.state.location]:[]))
-const locationOptions=computed(()=>locations.value.filter(location=>location.id).map(location=>({value:location.id!,label:`${location.name??'Точка'} · ${levelDescriptor(props.config,location.level??'kiosk').name}`})))
-const selectedLocation=computed(()=>props.state.selectedLocationId??props.state.location?.id??null)
-const openingReason=computed(()=>!Number.isSafeInteger(props.config.openingCost)||props.config.openingCost<0 ? 'Стоимость открытия не настроена' : props.state.owner<props.config.openingCost ? 'Недостаточно денег на личном счёте' : null)
 const unpaid=computed(()=>props.state.location?.accruals?.filter(accrual=>!accrual.paid)??[])
+const unpaidTotal=computed(()=>sumMoney(unpaid.value.map(accrual=>accrual.amount)))
+const inventory=computed(()=>{
+ const location=props.state.location
+ if(!location)return []
+ const retail=(location.products??[]).map(item=>({id:item.productId,name:props.config.retail?.products.find(product=>product.id===item.productId)?.name??item.productId,stock:item.lots.reduce((n,lot)=>n+lot.quantity,0),incoming:location.orders.filter(order=>order.status==='planned').flatMap(order=>order.lines??[]).filter(line=>line.productId===item.productId).reduce((n,line)=>n+line.quantity,0)}))
+ const legacy={id:'legacy-tea',name:props.config.retail?'Чай · прежний учёт':'Чай',stock:location.lots.reduce((n,lot)=>n+lot.quantity,0),incoming:location.orders.filter(order=>order.status==='planned'&&!order.lines).reduce((n,order)=>n+order.quantity,0)}
+ return !props.config.retail||legacy.stock||legacy.incoming?[legacy,...retail]:retail
+})
 function money(value:number):string {
-  if(!props.config.retail)return String(value)
-  return `${(value/props.config.retail.minorUnitsPerKrd).toLocaleString('ru-RU',{maximumFractionDigits:6})} ${props.config.retail.currency}`
-}
-function selectLocation(id:unknown):void {
-  if(props.busy||typeof id!=='string'||id===selectedLocation.value||!locations.value.some(location=>location.id===id))return
-  emit('action',{type:'select-location',id},'Точка выбрана')
-}
-function openLocation():void {
-  if(props.busy||openingReason.value)return
-  emit('action',{type:'open'},'Новая точка открыта. Её касса пуста.')
+  return `${formatMoney(value)} ${props.config.retail?.currency??'KRD'}`
 }
 function upgrade():void {
   if(props.busy||!eligibility.value.allowed)return
@@ -38,35 +34,35 @@ function upgrade():void {
 }
 function savePrices():void {
   if(props.busy)return
-  emit('action',{type:'set-prices',purchase:Number(purchase.value),sale:Number(sale.value)},'Цены точки сохранены')
+  try {
+    const nextPurchase=parseMoneyInput(purchase.value),nextSale=parseMoneyInput(sale.value)
+    priceError.value=''
+    emit('action',{type:'set-prices',purchase:nextPurchase,sale:nextSale},'Цены точки сохранены')
+  } catch(error) { priceError.value=error instanceof Error?error.message:'Проверьте цены' }
 }
 </script>
 <template>
   <q-dialog v-model="visible" :maximized="$q.screen.lt.sm || $q.screen.height < 600" aria-labelledby="settings-title">
     <q-card class="hud-dialog column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm">
-        <h2 id="settings-title" tabindex="-1" class="text-h6 q-ma-none col">{{ config.retail ? 'Развитие' : 'Настройки точки' }}</h2>
-        <q-btn flat label="Закрыть" color="primary" v-close-popup />
+      <q-card-section class="row items-center no-wrap col-auto q-py-sm">
+        <h2 id="settings-title" tabindex="-1" class="text-h6 q-ma-none col ellipsis">{{ state.location?.name??'Сводка точки' }}</h2>
+        <q-btn class="col-auto" flat label="Закрыть" color="primary" v-close-popup />
       </q-card-section>
       <q-separator />
       <q-card-section class="col scroll">
-        <section aria-labelledby="locations-title">
-          <h3 id="locations-title" class="text-subtitle1 text-weight-bold q-mt-none">Торговые точки</h3>
-          <p>{{ locations.length>=2 ? 'Сеть' : locations.length===1 ? 'Одна точка' : 'Точки ещё не открыты' }} · Точек: {{ locations.length }}</p>
-          <q-select v-if="locationOptions.length" class="q-mb-md" outlined :model-value="selectedLocation" :options="locationOptions" emit-value map-options label="Точка для развития" :disable="busy" @update:model-value="selectLocation" />
-          <action-feedback id="growth-selection-feedback" :feedback="feedback.selection" :pending="activeArea === 'selection'" />
-          <q-card flat bordered class="q-mb-md">
-            <q-card-section>
-              <h4 class="text-subtitle1 text-weight-bold q-mt-none">Открытие новой точки</h4>
-              <p>Стоимость {{ money(config.openingCost) }} списывается с личного счёта. Новая касса будет пустой; после открытия выбрана новая точка.</p>
-              <p>Личный счёт: <strong>{{ money(state.owner) }}</strong></p>
-              <q-banner v-if="openingReason" id="opening-reason" class="bg-grey-2 text-grey-9 q-mb-md">{{ openingReason }}</q-banner>
-              <q-btn color="primary" :disable="busy || !!openingReason" :aria-describedby="openingReason ? 'opening-reason' : undefined" @click="openLocation">{{ locations.length ? 'Открыть ещё точку' : 'Открыть ларёк' }} · {{ money(config.openingCost) }}</q-btn>
-            </q-card-section>
-          </q-card>
+        <p class="text-subtitle1 text-weight-bold q-mt-none location-summary-name">{{ state.location?.name }}</p>
+        <section v-if="state.location" aria-labelledby="location-now-title">
+          <h3 id="location-now-title" class="text-subtitle1 text-weight-bold">Сейчас</h3>
+          <p class="text-caption">Состояние точки на день {{ state.day }}. Этот срез не зависит от периода статистики.</p>
+          <q-list bordered separator><q-item v-for="row in [{label:'Касса',value:state.location.cash},{label:'Зарезервировано',value:state.location.reserved},{label:'Доступно',value:available(state)},{label:'Неоплаченные начисления',value:unpaidTotal}]" :key="row.label"><q-item-section>{{ row.label }}</q-item-section><q-item-section side><strong class="text-grey-10">{{ money(row.value) }}</strong></q-item-section></q-item></q-list>
+          <h4 class="text-subtitle2">Остатки и поставки</h4>
+          <q-list bordered separator><q-item v-for="item in inventory" :key="item.id"><q-item-section>{{ item.name }}</q-item-section><q-item-section side class="text-grey-10">Остаток: {{ item.stock }} · В пути: {{ item.incoming }}</q-item-section></q-item><q-item v-if="!inventory.length"><q-item-section>Товаров пока нет.</q-item-section></q-item></q-list>
+        </section>
+        <q-separator class="q-my-lg" />
+        <section aria-label="Уровень и развитие точки">
           <q-card v-if="state.location" flat bordered>
             <q-card-section>
-              <h4 class="text-subtitle1 text-weight-bold q-mt-none">Улучшение · {{ state.location.name }}</h4>
+              <h3 class="text-subtitle1 text-weight-bold q-mt-none">Уровень и развитие</h3>
               <p>Уровень: {{ levelDescriptor(config,state.location.level??'kiosk').name }}. Доступно в кассе: <strong>{{ money(available(state)) }}</strong>; резерв: {{ money(state.location.reserved) }}.</p>
               <template v-if="eligibility.transition">
                 <p>Улучшение оплачивается из свободных денег выбранной точки. Стоимость: {{ money(eligibility.transition.cost) }}.</p>
@@ -89,13 +85,20 @@ function savePrices():void {
         <q-form v-else :aria-busy="activeArea === 'prices'" @submit="savePrices">
           <h3 class="text-subtitle1 text-weight-bold">Цены выбранной точки</h3>
           <div class="row q-col-gutter-md">
-            <q-input class="col-12 col-sm-6" outlined for="purchase-price" label="Цена закупки" :aria-invalid="feedback.prices?.invalid || undefined" aria-describedby="prices-feedback" v-model.number="purchase" type="number" min="1" required :disable="busy" />
-            <q-input class="col-12 col-sm-6" outlined label="Цена продажи" :aria-invalid="feedback.prices?.invalid || undefined" aria-describedby="prices-feedback" v-model.number="sale" type="number" min="1" required :disable="busy" />
+            <q-input class="col-12 col-sm-6" outlined for="purchase-price" label="Цена закупки" :aria-invalid="feedback.prices?.invalid || undefined" aria-describedby="prices-feedback" v-model="purchase" inputmode="decimal" required :disable="busy" />
+            <q-input class="col-12 col-sm-6" outlined label="Цена продажи" :aria-invalid="feedback.prices?.invalid || undefined" aria-describedby="prices-feedback" v-model="sale" inputmode="decimal" required :disable="busy" />
           </div>
           <q-btn class="q-mt-md" type="submit" label="Сохранить цены" outline color="primary" :disable="busy" />
+          <q-banner v-if="priceError" role="alert" class="bg-red-1 text-negative q-mt-md">{{ priceError }}</q-banner>
           <action-feedback id="prices-feedback" :feedback="feedback.prices" :pending="activeArea === 'prices'" />
         </q-form>
       </q-card-section>
     </q-card>
   </q-dialog>
 </template>
+
+<style scoped>
+/* Exception: full stored names wrap only inside the scrollable summary content.
+   The standard ellipsis title keeps the close control in the fixed dialog header. */
+.location-summary-name{overflow-wrap:anywhere}
+</style>
