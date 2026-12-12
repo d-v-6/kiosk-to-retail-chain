@@ -66,7 +66,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     const automation = page.getByRole('dialog', { name:'Автозаказ · Точка 1', exact:true })
     await scrollableTable(page, automation.locator('.dialog-data-table').first())
     await automation.getByRole('button', { name:`Удалить правило: ${longName}`, exact:true }).click()
-    const confirmation = page.getByRole('dialog', { name:'Удалить правило заказа', exact:true })
+    const confirmation = page.getByRole('dialog', { name:'Удалить правило автозаказа?', exact:true })
     await confirmation.getByRole('button', { name:'Закрыть', exact:true }).click()
     await expect(confirmation).toHaveCount(0)
     expect(await stored(page)).toEqual(before)

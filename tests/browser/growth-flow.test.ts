@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { config, instrumentStorage, seed, stored } from './audit-helpers'
-import { openHud, closeHud } from './hud-helpers'
+import { config, instrumentStorage, seed, stored, tabTo } from './audit-helpers'
+import { openHud, closeHud, visibleFocus } from './hud-helpers'
 import { applyAction } from '../../src/game-core/actions'
 
 async function setup(page: Page) {
@@ -37,7 +37,7 @@ async function nextOpening(page: Page) {
 }
 async function summary(page: Page, name: string) {
   await closeHud(page)
-  await page.locator('#location-summary-launcher').click()
+  await page.getByTestId('store-scene').getByRole('button', { name:'Касса', exact:true }).click()
   const dialog = page.getByRole('dialog', { name, exact: true })
   await expect(dialog).toBeVisible()
   return dialog
@@ -62,7 +62,7 @@ test('открытие второй именованной точки сохра
   await page.getByRole('button', { name: 'Продать', exact: true }).click()
   await closeHud(page)
   const growth = await summary(page, 'Север')
-  await growth.getByRole('button', { name: /Улучшить до магазина/ }).click()
+  await growth.getByRole('region', { name:'Развитие точки', exact:true }).getByRole('button', { name:/^Улучшить до\s*Магазин\s*\(200 KRD\)$/ }).click()
   await expect(page.getByTestId('cash')).toHaveText('300')
   await closeHud(page)
   const first = (await stored(page)).location
@@ -169,43 +169,46 @@ test('выбранная сцена имеет устойчивую отличи
 })
 
 for(const viewport of [{width:1440,height:900},{width:390,height:500},{width:568,height:320}]){
-  test(`refined development: facade name, missing funds and upgrade preserve identity ${viewport.width}×${viewport.height}`,async({page})=>{
+  test(`refined development: cash entry, missing funds and upgrade preserve identity ${viewport.width}×${viewport.height}`,async({page})=>{
     await page.setViewportSize(viewport)
     await setup(page)
     await firstLocation(page,'Север')
     const before=await stored(page)
-    const opener=page.locator('#location-summary-launcher')
-    await expect(opener).toHaveText('Север')
-    await expect(opener).not.toHaveClass(/q-btn--outline/)
-    await expect(opener).toHaveClass(/bg-primary/)
-    const placement=await opener.evaluate(button=>{
-      const bounds=button.getBoundingClientRect(),building=document.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
-      return {offsetX:Math.abs(bounds.x+bounds.width/2-building.x-building.width/2),fractionY:(bounds.y+bounds.height/2-building.top)/building.height}
-    })
-    expect(placement.offsetX).toBeLessThanOrEqual(2)
-    expect(placement.fractionY).toBeGreaterThanOrEqual(.2)
-    expect(placement.fractionY).toBeLessThanOrEqual(.6)
-    await opener.focus();await page.keyboard.press('Enter')
+    const scene=page.getByTestId('store-scene')
+    const opener=scene.getByRole('button',{name:'Касса',exact:true})
+    await expect(opener).toHaveCount(1)
+    await expect(opener).toBeVisible()
+    await expect(opener).toHaveAttribute('aria-describedby',/cash-scene-name/)
+    await expect(scene.locator('#cash-scene-name')).toHaveText('Север')
+    const [bounds,frame]=await Promise.all([opener.boundingBox(),scene.boundingBox()])
+    expect(bounds).not.toBeNull();expect(frame).not.toBeNull()
+    expect(bounds!.x).toBeGreaterThanOrEqual(frame!.x)
+    expect(bounds!.y).toBeGreaterThanOrEqual(frame!.y)
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(frame!.x+frame!.width)
+    expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(frame!.y+frame!.height)
+    await tabTo(page,opener);await visibleFocus(opener);await page.keyboard.press('Enter')
     const dialog=page.getByRole('dialog',{name:'Север',exact:true})
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText('Север',{exact:true})).toHaveCount(1)
-    await expect(dialog.getByText(/Уровень.*Ларёк/)).toBeVisible()
-    for(const text of ['Касса','Зарезервировано','Доступно','Неоплаченные начисления','Остатки и поставки','Товары и цены','Цены выбранной точки'])await expect(dialog.getByText(text,{exact:true})).toHaveCount(0)
-    await expect(dialog.getByText(/Доступно в кассе:|резерв:/)).toHaveCount(0)
-    const upgrade=dialog.getByRole('button',{name:/Улучшить до магазина/})
+    const development=dialog.getByRole('region',{name:'Развитие точки',exact:true})
+    await expect(development.getByText('Текущий уровень',{exact:true})).toBeVisible()
+    await expect(development.getByText('Ларёк',{exact:true})).toBeVisible()
+    for(const text of ['Касса','Зарезервировано','Доступно','Неоплаченные начисления','Остатки и поставки','Товары и цены','Цены выбранной точки'])await expect(development.getByText(text,{exact:true})).toHaveCount(0)
+    await expect(development.getByText(/Доступно в кассе:|резерв:/)).toHaveCount(0)
+    const upgrade=development.getByRole('button',{name:/^Улучшить до\s*Магазин\s*\(200 KRD\)$/})
     await expect(upgrade).toBeDisabled()
     await expect(dialog.getByText(/не хватает.*200|200.*не хватает/i)).toBeVisible()
     expect(await stored(page)).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    await expect(opener).toBeFocused()
+    await visibleFocus(opener)
     // Prepare funds through the existing economic action; the actual upgrade
     // still goes through the player's dialog and real persistence.
     const funded=applyAction(before,{type:'transfer',direction:'in',amount:200},config)
     await seed(page,funded)
     await opener.click()
-    await expect(dialog.getByRole('button',{name:/Улучшить до магазина/})).toBeEnabled()
-    await dialog.getByRole('button',{name:/Улучшить до магазина/}).click()
+    await expect(upgrade).toBeEnabled()
+    await upgrade.click()
     await expect.poll(async()=> (await stored(page)).location.level).toBe('store')
     const upgraded=await stored(page)
     expect(upgraded.location).toMatchObject({id:before.location.id,name:'Север',palette:before.location.palette,cash:0,reserved:0,level:'store'})

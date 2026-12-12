@@ -215,12 +215,21 @@ if (!debugBuild) {
       window.gameDebug!.setTimeScale(86_400)
       setTimeout(() => { flags.__debugHeartbeat=true },1001)
     })
-    // One real second requests one complete day. The additional 100 ms run the
-    // bounded zero-delay timeline slices, without reaching another clock tick.
-    await page.clock.runFor(1100)
-    await expect.poll(() => stored(page)).toEqual(expected)
+    // Coalesce the bounded clock deadline into one second of active time, so
+    // the complete day is one atomic command, matching the exact state oracle.
+    await page.clock.fastForward(1000)
+    // Keep later deadlines from requesting another accelerated day while the
+    // cooperative slices and native IndexedDB transaction finish.
+    await setScale(page,1)
+    await expect.poll(async () => {
+      await page.clock.runFor(100)
+      return stored(page)
+    }).toEqual(expected)
     expect(await page.evaluate(() => (window as Window & { __debugHeartbeat?:boolean }).__debugHeartbeat)).toBe(true)
-    await expect(page.getByTestId('game-clock')).toContainText('День 1 · 09:00')
+    const clock=page.getByTestId('store-scene').getByTestId('game-clock')
+    await expect(clock).toHaveAttribute('aria-label','День 1 · 09:00. Перемотать время')
+    await expect(clock.getByText('День 1',{exact:true})).toBeVisible()
+    await expect(clock.getByText('09:00',{exact:true})).toBeVisible()
   })
 
   test('отказ вне торговли и без точки не меняет RNG или журнал; API восстанавливается после reload',async ({page}) => {

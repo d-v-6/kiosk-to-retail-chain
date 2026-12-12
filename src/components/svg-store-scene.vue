@@ -123,6 +123,7 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
         <q-btn id="cash-hud-launcher" class="svg-scene-cash bg-white" outline color="primary" no-caps :dense="compactActions" :disable="busy" aria-label="Касса" aria-describedby="cash-scene-name cash-scene-amount" aria-haspopup="dialog" data-testid="cash-scene-launcher" @click="emit('cash')">
           <q-icon class="q-ml-sm" name="sym_r_payments" aria-hidden="true" />
           <span class="scene-action-copy column items-end no-wrap q-mr-sm"><span id="cash-scene-name" class="text-caption ellipsis full-width">{{ state.location.name ?? descriptor.name }}</span><strong id="cash-scene-amount" data-testid="cash-scene-available">{{ money(available(state)) }}</strong></span>
+          <q-tooltip>Касса</q-tooltip>
         </q-btn>
         <slot name="actions" :compact="compactActions" />
       </nav>

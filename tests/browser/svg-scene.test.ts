@@ -32,17 +32,10 @@ async function openLocation(page:Page,name='Точка 1',first=true) {
   await expect(page.getByTestId('scene-selected-building')).toBeVisible()
 }
 function areaLauncher(page:Page,area:HudArea) {
-  return area==='Настройки'?page.getByRole('button',{name:/^Сводка точки /}):page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})
+  return page.getByRole('button',{name:area==='Настройки'?'Касса':['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})
 }
 async function openSceneHud(page:Page,area:HudArea,keyboard=false) {
-  if(area!=='Настройки')return openHud(page,area,keyboard)
-  await closeHud(page)
-  const launcher=areaLauncher(page,area)
-  if(keyboard){await tabTo(page,launcher);await page.keyboard.press('Enter')}
-  else await launcher.click()
-  const dialog=page.getByRole('dialog',{name:(await stored(page)).location.name,exact:true})
-  await expect(dialog).toBeVisible()
-  await expect.poll(()=>dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
+  return openHud(page,area,keyboard)
 }
 async function stockForSale(page: Page) {
   await openLocation(page)
@@ -164,7 +157,7 @@ test('SVG layers show only the selected kiosk or store and retain every saved ne
       await openHud(page,'Торговля')
       await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
       await openSceneHud(page,'Настройки')
-      await page.getByRole('button',{name:/Улучшить до магазина/}).click()
+      await page.getByRole('region',{name:'Развитие точки',exact:true}).getByRole('button',{name:/^Улучшить до\s*Магазин\s*\(200 KRD\)$/}).click()
       await closeHud(page)
     }
     await expect(page.getByTestId('scene-selected-building').locator(`[data-building="${level}"]`)).toHaveCount(1)

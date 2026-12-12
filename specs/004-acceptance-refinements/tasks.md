@@ -35,7 +35,7 @@
 - [X] T013 [P] [US1] Добавить browser/component проверки компоновки, позиционирования и иконок в `tests/browser/hud-layout.test.ts`, `tests/browser/svg-scene.test.ts`, `tests/browser/growth-flow.test.ts`: все события, keyboard/focus, small/square/zoom и единый border.
 - [X] T014 [US1] Настроить единый Google Material Symbols Outlined и реальные glyphs в `quasar.config.ts`, `src/css/app.scss`, сохраняя проверку установленного Quasar и документацию исключений в `specs/004-acceptance-refinements/hud-action-map.md`.
 - [X] T015 [US1] Реализовать неизменную world-композицию и contain центрированного магазина, светила/дерева/земли и замедленные 2–3× посетители с паузой фазы в `src/components/scene-background.vue`, `src/components/scene-building.vue`, `src/components/scene-customer.vue`, `src/components/svg-store-scene.vue`, `src/components/scene-presentation.ts`; зависит от T007, T013–T014.
-- [X] T016 [US1] Реализовать пятиколоночную шапку, menu launcher, выделенный open option, адаптивную QBtn rail и filled primary кнопку с именем точки в `src/pages/game-page.vue`, `src/components/svg-store-scene.vue`; сохранить legacy доступ и исключить баннерный слот, после передачи файлов T015.
+- [X] T016 [US1] Реализовать шапку с menu/account, селектор точки и часы на сцене, выделенный open option, адаптивную QBtn rail и развитие через кассу (уточнение владельца от 2026-12-12) в `src/pages/game-page.vue`, `src/components/svg-store-scene.vue`; сохранить legacy доступ и исключить баннерный слот, после передачи файлов T015.
 - [X] T017 [US1] Упростить развитие до уровня/следующего улучшения, понятной нехватки и других существующих guards в `src/components/location-growth.vue`; legacy `set-prices` перенести в совместимую торговлю `src/pages/game-page.vue`, последовательно после T016.
 - [X] T018 [US1] Проверить независимо UI-карту, glyph rendering, композицию, доступность и rejected/reload в `specs/004-acceptance-refinements/hud-review.md` силами ui-designer и accessibility-tester.
 
@@ -62,8 +62,8 @@
 
 **Независимая проверка:** 09:37 → 10:00…09:30 следующего дня, фактическое исполнение по кнопке, полночь, event-order и abort.
 
-- [X] T028 [P] [US4] Добавить browser проверки шкалы, стрелок, показанной цели, stale времени, отказов и короткого viewport в `tests/browser/time-advance.test.ts`.
-- [X] T029 [US4] Реализовать ползунок и кнопки по `TimeScaleSelection.stepMinutes`, `TimeScaleSelection.nowAbsolute`, `TimeScaleSelection.targets`, `TimeScaleSelection.targetAbsolute` в `data-model.md` и `src/components/time-advance-dialog.vue`; сохранить немедленный `advance-to`, commit/abort и focus; после T010.
+- [X] T028 [P] [US4] Добавить browser проверки шкалы, клавиатурных стрелок ползунка, показанной цели, stale времени, отказов и короткого viewport в `tests/browser/time-advance.test.ts`.
+- [X] T029 [US4] Реализовать ползунок без отдельных кнопок -/+ и подтверждение по `TimeScaleSelection.stepMinutes`, `TimeScaleSelection.nowAbsolute`, `TimeScaleSelection.targets`, `TimeScaleSelection.targetAbsolute` в `data-model.md` и `src/components/time-advance-dialog.vue`; сохранить немедленный `advance-to`, commit/abort и focus; после T010.
 - [X] T030 [US4] Независимо проверить полный timeline, доступность QSlider, focus и отказ в `specs/004-acceptance-refinements/time-review.md`.
 
 ## Фаза 7: US5 — меню, пауза и перезапуск (P1)

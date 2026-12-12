@@ -1,7 +1,7 @@
 import {futureDay} from './delivery-date'
 import type { GameState } from './game-state'
 import { available, locationPalette } from './game-state'
-import {levelTransition,type GameConfig,type LevelTransition,type LocationLevel} from './game-config'
+import {levelTransition,tradingHours,type GameConfig,type LevelTransition,type LocationLevel} from './game-config'
 import { isMoney, moneySubtract, record } from './ledger'
 export function openLocation(state:GameState, config:GameConfig, requestedName?:string):void {
  if(requestedName!==undefined&&typeof requestedName!=='string')throw new Error('Укажите имя точки')
@@ -9,7 +9,7 @@ export function openLocation(state:GameState, config:GameConfig, requestedName?:
  if(name!==undefined&&!name)throw new Error('Укажите имя точки')
  if(!isMoney(config.openingCost)||config.openingCost<0)throw new Error('Стоимость открытия не настроена')
  if(state.owner<config.openingCost) throw new Error('Недостаточно денег на личном счёте')
- const demandStartDay=futureDay(state.day,state.hour>(config.tradeStart??10)?1:0)
+ const demandStartDay=futureDay(state.day,state.hour>tradingHours(config).start?1:0)
  state.owner=moneySubtract(state.owner,config.openingCost); state.locations ??= state.location?[state.location]:[]
  let index=state.locations.length+1;const ids=new Set(state.locations.map(location=>location.id));while(ids.has(`location-${index}`))index++;const id=`location-${index}`; const location={id,name:name??`Точка ${index}`,palette:locationPalette(id),openedDay:state.day,demandStartDay,level:'kiosk' as const,levelStartDay:state.day,accruals:[],cash:0,reserved:0,lots:[],orders:[],lastManualSale:null,demand:[],automation:null,purchasePrice:config.purchasePrice,salePrice:config.salePrice}
  state.locations.push(location); state.location=location; state.selectedLocationId=location.id

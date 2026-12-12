@@ -22,6 +22,8 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
     await noPageOverflow(page)
     await openInitialLocation(page)
     await expect(page.getByRole('combobox',{name:'Выбранная точка',exact:true,includeHidden:true})).toHaveValue(/Ларёк/)
+    await expect(page.getByTestId('store-scene').getByRole('combobox',{name:'Выбранная точка',exact:true})).toHaveCount(1)
+    await expect(page.getByTestId('store-scene').getByTestId('game-clock')).toHaveCount(1)
     expect((await page.getByTestId('store-scene').boundingBox())!.height).toBeGreaterThan(viewport.height * 0.3)
     for (const button of await page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button').all()) {
       const box = (await button.boundingBox())!
@@ -47,7 +49,7 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
       }
       await noPageOverflow(page)
       await closeHud(page)
-      await expect(area==='Настройки'?page.getByRole('button',{name:/^Сводка точки /}):page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})).toBeFocused()
+      await expect(page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area==='Настройки'?'Касса':area,exact:true})).toBeFocused()
       await noPageOverflow(page)
     }
     expect(await stored(page)).toEqual(snapshot)

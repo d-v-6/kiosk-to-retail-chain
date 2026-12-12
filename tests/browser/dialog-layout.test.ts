@@ -103,7 +103,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await automation.dialog.getByRole('button', { name:'Добавить правило', exact:true }).click()
     await closeDialog(await boundedDialog(page, 'Новое правило автозаказа'))
     await automation.dialog.getByRole('button', { name:'Удалить правило: Вода', exact:true }).click()
-    await closeDialog(await boundedDialog(page, 'Удалить правило заказа'))
+    await closeDialog(await boundedDialog(page, 'Удалить правило автозаказа?'))
     await closeDialog(automation)
     await closeDialog(products)
 
