@@ -13,4 +13,9 @@
 - To preview the built SPA, run `pnpm run build` if needed, then `pnpm run serve`. Use the project’s Quasar CLI script for manual and agent previews. Do not start a Python HTTP server or another ad hoc static server for `dist/spa`.
 - Run project commands with their default settings unless the user requests otherwise. Do not add host, port, or isolation options by default. Preserve the user's tabs, profile, and saves.
 
+## Unused code review
+
+- Run `pnpm run knip` during dead-code audits and before removing files, exports, or dependencies. The Quasar plugin is built into Knip; check boot files, route imports, tests, and debug-only paths when reviewing findings.
+- Treat Knip findings as candidates. Trace actual usage before removing anything; never run it with `--fix` or blanket-ignore findings to make the check pass.
+
 These project implementation instructions do not replace the user's instructions or personal assistant rules.

@@ -12,7 +12,8 @@
     "serve": "quasar serve dist/spa",
     "typecheck": "quasar prepare && vue-tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "knip": "knip"
   },
   "dependencies": {
     "@quasar/extras": "2.1.0",
@@ -25,6 +26,7 @@
     "@quasar/app-vite": "3.10.4",
     "@quasar/cli": "5.0.10",
     "fake-indexeddb": "6.2.9",
+    "knip": "6.55.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2",
     "vue-tsc": "3.4.1"
