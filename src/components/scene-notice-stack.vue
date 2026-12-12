@@ -9,8 +9,28 @@ const heights=ref<Record<number,number>>({})
 const sceneSize=ref({width:640,height:360})
 const announcements=ref<{id:number;text:string}[]>([])
 const queue=new SceneNoticeQueue(entries=>{notices.value=entries})
-const offsets=computed(()=>sceneNoticeOffsets(notices.value,heights.value))
-const width=computed(()=>Math.max(0,Math.min(360,sceneSize.value.width-32)))
+// Exception: this scene-space placement keeps frequent no-purchase results
+// above the time HUD without covering the facade with full-size cards. The
+// existing Quasar cards, committed contents, timers and live log are retained.
+const layout=computed(()=>notices.value.every(notice=>notice.compact)?'compact':notices.value.some(notice=>notice.compact)?'mixed':'regular')
+const offsets=computed(()=>{
+  const entries=notices.value
+  const compact=layout.value!=='regular'
+  const positions=sceneNoticeOffsets(entries,heights.value,compact?4:8)
+  let shift=0
+  if(layout.value==='compact')shift=sceneSize.value.height/2-76
+  else if(layout.value==='mixed'&&entries.length){
+    // Keep one measured stack when outcome types mix, so a purchase card can
+    // never collide with a separate stack of compact no-purchase results.
+    const top=Math.min(...entries.map(entry=>positions[entry.id]!))
+    const bottom=Math.max(...entries.map(entry=>positions[entry.id]!+(heights.value[entry.id]??64)))
+    shift=-(top+bottom)/2
+  }
+  return Object.fromEntries(Object.entries(positions).map(([id,offset])=>[id,offset+shift]))
+})
+// Match the scene's compact vertical action rail: leave its 44 px controls,
+// 8 px edge inset and 8 px clearance outside each centred result card.
+const width=computed(()=>Math.max(0,Math.min(360,sceneSize.value.width-(sceneSize.value.width<600&&sceneSize.value.height>320?120:32))))
 const cards=new Map<number,HTMLElement>()
 const cardRefs=new Map<number,(element:unknown)=>void>()
 let observer:ResizeObserver|undefined
@@ -52,12 +72,12 @@ defineExpose({show,clear})
 </script>
 <template>
   <div ref="anchor" class="scene-notice-anchor" :class="{'scene-notices-paused':paused}" data-testid="scene-notices">
-    <div v-for="notice in notices" :key="notice.id" :ref="cardRef(notice.id)" class="scene-notice-position" :data-notice-id="notice.id" :style="{width:`${width}px`,transform:`translate(-50%, ${offsets[notice.id]??0}px)`}" aria-hidden="true">
-      <q-card class="scene-notice-card q-pa-sm" :class="[`bg-${notice.color}`,`text-${notice.textColor}`,{'scene-notice-leaving':notice.leaving}]" data-testid="scene-notice" :data-notice-phase="notice.leaving?'leaving':'visible'">
+    <div v-for="notice in notices" :key="notice.id" :ref="cardRef(notice.id)" class="scene-notice-position" :data-notice-id="notice.id" :data-notice-layout="layout" :style="{width:`${notice.compact?Math.min(160,width):width}px`,transform:`translate(-50%, ${offsets[notice.id]??0}px)`}" aria-hidden="true">
+      <q-card class="scene-notice-card" :class="[`bg-${notice.color}`,`text-${notice.textColor}`,notice.compact?'q-px-xs q-py-xs':'q-pa-sm',{'scene-notice-leaving':notice.leaving}]" data-testid="scene-notice" :data-notice-phase="notice.leaving?'leaving':'visible'" :data-notice-compact="!!notice.compact">
         <slot :notice="notice">
-          <div class="row no-wrap items-center q-col-gutter-sm">
-            <div v-if="notice.icon" class="col-auto"><q-icon :name="notice.icon" size="24px" /></div>
-            <div class="col"><div class="text-body2 text-weight-medium scene-notice-text">{{ notice.message }}</div><div v-for="(line,index) in notice.lines" :key="index" class="text-body2 scene-notice-text">{{ line }}</div><div v-if="notice.caption" class="text-caption scene-notice-text">{{ notice.caption }}</div></div>
+          <div class="row no-wrap items-center" :class="notice.compact?'q-col-gutter-xs':'q-col-gutter-sm'">
+            <div v-if="notice.icon" class="col-auto"><q-icon :name="notice.icon" :size="notice.compact?'16px':'24px'" /></div>
+            <div class="col"><div :class="notice.compact?'text-caption':'text-body2'" class="text-weight-medium scene-notice-text">{{ notice.message }}</div><div v-for="(line,index) in notice.lines" :key="index" :class="notice.compact?'text-caption':'text-body2'" class="scene-notice-text">{{ line }}</div><div v-if="notice.caption" class="text-caption scene-notice-text">{{ notice.caption }}</div></div>
           </div>
         </slot>
       </q-card>
@@ -69,15 +89,17 @@ defineExpose({show,clear})
 /* Exception: scene-local notifications need a zero-size anchor and variable-height
    stacking below dialogs. Quasar Notify portals to the viewport instead. */
 .scene-notice-anchor{position:absolute;z-index:2;left:50%;top:50%;width:0;height:0;pointer-events:none}
-.scene-notice-position{position:absolute;left:0;top:0;transition:transform 220ms ease-out;pointer-events:none}
+.scene-notice-position{position:absolute;left:0;top:0;pointer-events:none}
 .scene-notice-card{animation:scene-notice-enter 180ms ease-out both;pointer-events:none}
 .scene-notice-leaving{animation:scene-notice-exit 450ms ease-in both}
 .scene-notice-text{overflow-wrap:anywhere}
 .scene-notices-paused .scene-notice-card{animation-play-state:paused}
 /* Exception: the installed Quasar package has no visually-hidden live-region utility. */
 .scene-notice-announcements{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@keyframes scene-notice-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-@keyframes scene-notice-exit{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-24px)}}
+/* Layout can switch between compact and mixed results during a burst. Fade in
+   place so no result travels through another card or a reachable HUD control. */
+@keyframes scene-notice-enter{from{opacity:0}to{opacity:1}}
+@keyframes scene-notice-exit{from{opacity:1}to{opacity:0}}
 @media(prefers-reduced-motion:reduce){.scene-notice-position{transition:none}.scene-notice-card{animation-name:scene-notice-fade-in}.scene-notice-leaving{animation-name:scene-notice-fade-out}}
 @keyframes scene-notice-fade-in{from{opacity:0}to{opacity:1}}
 @keyframes scene-notice-fade-out{from{opacity:1}to{opacity:0}}
