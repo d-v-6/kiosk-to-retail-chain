@@ -17,7 +17,13 @@ const transferVisible = ref(false)
 const transferHidden = ref(true)
 let transferOpener:HTMLElement | null = null
 const direction = ref<'in' | 'out'>('in')
-const drafts = ref<Record<'in' | 'out', string | number | null>>({ in:'400', out:'400' })
+function initialDrafts():Record<'in' | 'out', string | number | null> {
+  const location = props.state.location
+  const emptyRetailPoint = props.config.retail && location && location.cash === 0 && location.orders.length === 0
+    && location.lots.length === 0 && (location.products ?? []).every(product => product.lots.length === 0)
+  return { in:emptyRetailPoint ? formatMoney(props.state.owner) : '400', out:'400' }
+}
+const drafts = ref<Record<'in' | 'out', string | number | null>>(initialDrafts())
 const submitted = ref(false)
 const localError = ref('')
 const feedbackAtOpen = ref<Feedback | undefined>()
@@ -89,7 +95,7 @@ watch(() => props.feedback, async feedback => {
 })
 watch(() => props.state.location?.id, () => {
   transferVisible.value = false
-  drafts.value = { in:'400', out:'400' }
+  drafts.value = initialDrafts()
   submitted.value = false
   localError.value = ''
   feedbackAtOpen.value = props.feedback

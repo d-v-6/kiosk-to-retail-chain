@@ -14,8 +14,137 @@ export const preliminaryRetailConfig:RetailSimulationConfig = {
  markup:{min:0,max:200,initial:30}, time:{initialMinute:510,dayRealSecondsPerHour:900,nightRealSecondsPerHour:225,startMinute:540,endMinute:1080},
  customersPerDay:{kiosk:10,store:20}, visitorVariation:0.2, maxUnitsPerProduct:1, popularity:{initial:100,min:20,max:150,referenceMarkup:30,adjustmentRate:0.1,influence:1}, randomSeed:1,
 }
+// The demonstration shelf uses relative, fictional KRD prices and demand assumptions.
+// Water and juice retain the original purchasing-price anchors. Demand is per visit;
+// it is calibrated together with the visit rate rather than a standalone market estimate.
+export const demoRetailConfig:RetailSimulationConfig = {
+ ...preliminaryRetailConfig,
+ products: [
+  {
+    "id": "water",
+    "name": "Вода",
+    "description": "Базовая повседневная покупка; покупатели легко сравнивают цену",
+    "basePrice": 5,
+    "demand": 0.0108,
+    "priceSensitivity": 1.8
+  },
+  {
+    "id": "juice",
+    "name": "Сок",
+    "description": "Необязательный напиток, замена воде; средняя чувствительность",
+    "basePrice": 8,
+    "demand": 0.0054,
+    "priceSensitivity": 0.9
+  },
+  {
+    "id": "bread",
+    "name": "Хлеб",
+    "description": "Частая покупка с хорошо знакомой ценой",
+    "basePrice": 6,
+    "demand": 0.009,
+    "priceSensitivity": 2
+  },
+  {
+    "id": "milk",
+    "name": "Молоко",
+    "description": "Частая покупка; высока чувствительность к цене",
+    "basePrice": 9,
+    "demand": 0.0078,
+    "priceSensitivity": 1.6
+  },
+  {
+    "id": "eggs",
+    "name": "Яйца",
+    "description": "Более дорогая упаковка базового продукта",
+    "basePrice": 16,
+    "demand": 0.00396,
+    "priceSensitivity": 1.5
+  },
+  {
+    "id": "rice",
+    "name": "Рис",
+    "description": "Запасаемый продукт, редкая покупка с сравнением цены",
+    "basePrice": 12,
+    "demand": 0.0024,
+    "priceSensitivity": 1.7
+  },
+  {
+    "id": "pasta",
+    "name": "Макароны",
+    "description": "Недорогой запасаемый продукт",
+    "basePrice": 9,
+    "demand": 0.00336,
+    "priceSensitivity": 1.5
+  },
+  {
+    "id": "tea",
+    "name": "Чай",
+    "description": "Упаковка на несколько дней; реже, дороже, умеренно эластично",
+    "basePrice": 18,
+    "demand": 0.00156,
+    "priceSensitivity": 0.8
+  },
+  {
+    "id": "coffee",
+    "name": "Кофе",
+    "description": "Дорогая редкая упаковка, предпочтения бренда снижают эластичность",
+    "basePrice": 25,
+    "demand": 0.00108,
+    "priceSensitivity": 0.6
+  },
+  {
+    "id": "sugar",
+    "name": "Сахар",
+    "description": "Ценовой ориентир среди базовых продуктов",
+    "basePrice": 10,
+    "demand": 0.0024,
+    "priceSensitivity": 1.9
+  },
+  {
+    "id": "salt",
+    "name": "Соль",
+    "description": "Дешёвая редкая покупка; малая абсолютная разница цены",
+    "basePrice": 3,
+    "demand": 0.00144,
+    "priceSensitivity": 0.7
+  },
+  {
+    "id": "cookies",
+    "name": "Печенье",
+    "description": "Небольшая необязательная покупка к чаю",
+    "basePrice": 11,
+    "demand": 0.0048,
+    "priceSensitivity": 0.7
+  },
+  {
+    "id": "chocolate",
+    "name": "Шоколад",
+    "description": "Импульсная покупка, широкий выбор замен",
+    "basePrice": 12,
+    "demand": 0.00336,
+    "priceSensitivity": 0.8
+  },
+  {
+    "id": "soap",
+    "name": "Мыло",
+    "description": "Редкая бытовая покупка, удобство важнее небольшой разницы цены",
+    "basePrice": 14,
+    "demand": 0.00204,
+    "priceSensitivity": 0.6
+  },
+  {
+    "id": "tissues",
+    "name": "Салфетки",
+    "description": "Небольшая бытовая покупка с умеренной чувствительностью",
+    "basePrice": 7,
+    "demand": 0.00384,
+    "priceSensitivity": 0.5
+  }
+],
+ customersPerDay:{kiosk:650,store:2000}, visitorVariation:0.12,
+}
 export const preliminaryLevels = [{ name: 'Ларёк', regularExpenses: [] as never[] }]
-export const demoConfig: GameConfig = { dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:preliminaryRetailConfig, ownerStart: 1000, openingCost: 100, upgradeCost: 200, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: preliminaryRetailConfig.time.startMinute/60, tradeEnd: preliminaryRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Ежедневные расходы точки', periodDays: 1, min: 2, max: 4 }], store: [{ name: 'Содержание магазина', description: 'Ежедневные расходы магазина', periodDays: 1, min: 4, max: 6 }] } }
+export const demoConfig: GameConfig = { dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:demoRetailConfig, ownerStart: 1100, openingCost: 100, upgradeCost: 400, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: demoRetailConfig.time.startMinute/60, tradeEnd: demoRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Аренда, электричество и ежедневное обслуживание', periodDays: 1, min: 33, max: 37 }], store: [{ name: 'Содержание магазина', description: 'Аренда большей площади, электричество и персонал', periodDays: 1, min: 105, max: 115 }] } }
 
 /** Visual phases cover the whole day independently of trading hours. Boundaries are minutes. */
 export function dayPhaseAt(config:GameConfig,hour:number):DayPhase {
