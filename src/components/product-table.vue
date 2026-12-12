@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogHeader from './dialog-header.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useQuasar, type QTable, type QTableColumn } from 'quasar'
 import type { Action } from '../game-core/actions'
@@ -11,7 +12,7 @@ import ActionFeedback from './action-feedback.vue'
 import type { ActionFeedback as Feedback } from './action-feedback'
 
 const props = defineProps<{ state:GameState; config:GameConfig; busy:boolean; feedback?:Feedback; pending?:boolean; saveMarkup:(action:Extract<Action, { type:'set-markup' }>) => Promise<Feedback>; orderProduct:(action:Extract<Action, { type:'order-products' }>) => Promise<boolean>; orderFeedback?:Feedback; orderPending?:boolean }>()
-const emit = defineEmits<{ action:[action:Action, message:string]; order:[] }>()
+const emit = defineEmits<{ action:[action:Action, message:string]; order:[]; automation:[] }>()
 const visible = defineModel<boolean>({ default:false })
 const $q = useQuasar()
 const search = ref('')
@@ -19,10 +20,11 @@ const stockFilter = ref('all')
 const table = ref<QTable | null>(null)
 // HUD composition exception: bound Quasar's virtual window to the dialog's
 // viewport while short tables retain their natural height.
-const tableStyle = computed(() => ({ maxHeight:`${Math.max(160, Math.min(520, $q.screen.height * .5))}px`, overscrollBehavior:'contain' as const }))
+const tableStyle = computed(() => ({ maxHeight:`${Math.max(160, Math.min(520, $q.screen.height * .5))}px` }))
 const detailVisible = ref(false)
 const selectedProduct = ref<{ productId:string; locationId:string } | null>(null)
 let opener:HTMLElement | null = null
+let productOpener:{ element:HTMLElement; locationId:string; productId:string } | null = null
 watch(visible, isVisible => {
   if (!isVisible) return
   const active = document.activeElement
@@ -68,10 +70,49 @@ const columns:QTableColumn[] = [
   { name:'markup', label:'Наценка', field:'futureMarkup', align:'left' },
 ]
 function money(value:number):string { return `${formatMoney(value)} ${props.config.retail?.currency ?? 'KRD'}` }
-function openProduct(productId:string):void {
+function openProduct(productId:string, event:Event):void {
   if (!props.state.location?.id) return
+  const target = event.target
+  const row = event.currentTarget
+  // Keep the table row's semantics and let any future control inside a cell
+  // handle its own action without also opening the product card.
+  if (target instanceof Element && target.closest('button, a, input, select, textarea, [role="button"]')) return
+  if (row instanceof HTMLElement) {
+    productOpener = { element:row, locationId:props.state.location.id, productId }
+    row.focus({ preventScroll:true })
+  }
   selectedProduct.value = { productId, locationId:props.state.location.id }
   detailVisible.value = true
+}
+async function restoreProductFocus():Promise<void> {
+  const source = productOpener
+  productOpener = null
+  await nextTick()
+  if (!source || !visible.value || detailVisible.value) return
+  const target = source.element.isConnected && source.locationId === props.state.location?.id && source.element.dataset.productId === source.productId
+    ? source.element : document.getElementById('products-search')
+  if (!target) return
+  const dialogs = document.querySelectorAll('[role="dialog"]')
+  const topDialog = dialogs.item(dialogs.length - 1)
+  if (topDialog && !topDialog.contains(target)) return
+  const active = document.activeElement
+  if (active === document.body || active === source.element || active === target || (active !== null && source.element.contains(active))) {
+    target.scrollIntoView({ block:'nearest', inline:'nearest' })
+    target.focus({ preventScroll:true })
+  }
+}
+function openProductFromKeyboard(productId:string, event:KeyboardEvent):void {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (event.target !== event.currentTarget || event.repeat) return
+  event.preventDefault()
+  openProduct(productId, event)
+}
+function openRelatedDialog(kind:'order'|'automation', event:Event):void {
+  // Capture an actual QBtn, not Quasar's inner focus helper, for the nested
+  // dialog's built-in refocus when it closes.
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll:true })
+  if (kind === 'order') emit('order')
+  else emit('automation')
 }
 watch(() => props.state.location?.id, () => {
   detailVisible.value = false
@@ -80,7 +121,10 @@ watch(() => props.state.location?.id, () => {
 })
 // Filtering precedes QTable's own sorting and virtual window. Start at the
 // first matching row without moving focus out of the search/filter control.
-watch([search, stockFilter], () => table.value?.scrollTo(0, 'start'))
+watch([search, stockFilter], async () => {
+  await nextTick()
+  table.value?.scrollTo(0, 'start')
+}, { flush:'post' })
 async function labelTable():Promise<void> {
   await nextTick()
   // Quasar 2.36 forwards ARIA attributes to its wrapper, with no native-table
@@ -91,33 +135,45 @@ watch([visible, table, () => filteredRows.value.length, () => props.state.locati
 </script>
 
 <template>
-  <q-dialog v-model="visible" :maximized="$q.screen.lt.sm || $q.screen.height < 600" aria-labelledby="products-title" @show="labelTable" @hide="restoreFocus">
+  <q-dialog v-model="visible" aria-labelledby="products-title" @show="labelTable" @hide="restoreFocus">
     <q-card class="hud-dialog column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm">
-        <h2 id="products-title" class="text-h6 q-ma-none col ellipsis">Товары · {{ state.location?.name }}</h2>
-        <q-btn flat label="Закрыть" color="primary" v-close-popup />
-      </q-card-section>
-      <q-separator />
+      <DialogHeader title-id="products-title" title-class="ellipsis">Товары · {{ state.location?.name }}</DialogHeader>
       <q-card-section class="col scroll">
         <q-banner v-if="!state.location" class="bg-grey-2 text-grey-9">Сначала откройте торговую точку.</q-banner>
         <template v-else>
           <div class="row q-col-gutter-md items-start q-mb-md">
-            <q-input class="col-12 col-sm-6" outlined v-model="search" label="Поиск товаров" clearable @clear="search = ''" />
-            <q-select class="col-12 col-sm-6" outlined v-model="stockFilter" :options="filterOptions" emit-value map-options label="Наличие и поставки" />
+            <q-input for="products-search" class="col-12 col-sm-6" dense outlined v-model="search" label="Поиск товаров" clearable @clear="search = ''" />
+            <q-select class="col-12 col-sm-6" dense outlined v-model="stockFilter" :options="filterOptions" emit-value map-options label="Наличие и поставки" />
           </div>
-          <q-btn color="primary" label="Заказать товары" :disable="busy || !rows.length" @click="emit('order')" />
-          <p class="q-mt-md">Откройте товар, чтобы изменить будущую наценку или заказать его.</p>
           <action-feedback id="set-markup-feedback" :feedback="feedback" :pending="pending" />
-          <q-table ref="table" flat bordered virtual-scroll :table-style="tableStyle" :virtual-scroll-item-size="88" :rows="filteredRows" :columns="columns" row-key="id" wrap-cells separator="cell" :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" hide-pagination no-data-label="Товары не найдены" aria-labelledby="products-title">
-            <template #body-cell-name="cell">
-              <q-td :props="cell"><q-btn flat no-caps color="primary" :label="cell.row.name" padding="12px 8px" @click="openProduct(cell.row.id)" /><div class="text-caption">{{ cell.row.description }}</div></q-td>
+          <!-- Recreate only Quasar's virtual window across empty results: a
+               pending empty-slice animation must not hide the next match.
+               QTable itself stays mounted, preserving sorting and filters. -->
+          <q-table class="dialog-data-table" ref="table" flat bordered :virtual-scroll="filteredRows.length > 0" :table-style="tableStyle" :virtual-scroll-item-size="56" :rows="filteredRows" :columns="columns" row-key="id" separator="cell" :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" hide-pagination no-data-label="Товары не найдены" aria-labelledby="products-title">
+            <template #no-data="{ message, icon }"><q-icon :name="icon" size="24px" class="q-mr-sm" aria-hidden="true" /><span>{{ message }}</span></template>
+            <template #body="body">
+              <q-tr :key="body.key" :props="body" :data-product-id="body.row.id" class="product-row cursor-pointer" tabindex="0" aria-haspopup="dialog" @click="openProduct(body.row.id, $event)" @keydown="openProductFromKeyboard(body.row.id, $event)">
+                <q-td v-for="col in body.cols" :key="col.name" :props="body">
+                  <template v-if="col.name === 'price'">{{ money(body.row.basePrice) }} / {{ money(body.row.salePrice) }}</template>
+                  <template v-else-if="col.name === 'markup'">Сейчас {{ body.row.currentMarkup }}%<span v-if="body.row.futureMarkup !== body.row.currentMarkup"> · Будущая {{ body.row.futureMarkup }}%</span></template>
+                  <template v-else>{{ col.value }}</template>
+                </q-td>
+              </q-tr>
             </template>
-            <template #body-cell-price="cell"><q-td :props="cell">{{ money(cell.row.basePrice) }} / {{ money(cell.row.salePrice) }}</q-td></template>
-            <template #body-cell-markup="cell"><q-td :props="cell">Сейчас {{ cell.row.currentMarkup }}%<span v-if="cell.row.futureMarkup !== cell.row.currentMarkup"> · Будущая {{ cell.row.futureMarkup }}%</span></q-td></template>
           </q-table>
+          <div class="row justify-end q-gutter-sm q-mt-md">
+            <q-btn color="primary" icon="sym_r_add_shopping_cart" label="Заказать товары" padding="12px 16px" :disable="busy || !rows.length" aria-haspopup="dialog" @click="openRelatedDialog('order', $event)" />
+            <q-btn outline color="primary" icon="sym_r_event_repeat" label="Настроить автозаказ" padding="12px 16px" :disable="busy" aria-haspopup="dialog" @click="openRelatedDialog('automation', $event)" />
+          </div>
         </template>
       </q-card-section>
     </q-card>
   </q-dialog>
-  <ProductDetail v-if="selectedProduct" v-model="detailVisible" :product-id="selectedProduct.productId" :location-id="selectedProduct.locationId" :state="state" :config="config" :busy="busy" :save-markup="saveMarkup" :order-product="orderProduct" v-bind="orderFeedback ? { orderFeedback } : {}" :order-pending="orderPending" />
+  <ProductDetail v-if="selectedProduct" v-model="detailVisible" :product-id="selectedProduct.productId" :location-id="selectedProduct.locationId" :state="state" :config="config" :busy="busy" :save-markup="saveMarkup" :order-product="orderProduct" v-bind="orderFeedback ? { orderFeedback } : {}" :order-pending="orderPending" @hide="restoreProductFocus" />
 </template>
+
+<style scoped>
+/* Accessibility exception: QTable renders the rows; this outline makes the
+   additional keyboard action on a whole row visible without changing layout. */
+.product-row:focus-visible{outline:2px solid var(--q-primary);outline-offset:-2px}
+</style>

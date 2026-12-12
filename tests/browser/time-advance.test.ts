@@ -1,7 +1,7 @@
-import { expect, test, type Page, type Locator } from '@playwright/test'
+import { chromium, expect, test, type Page, type Locator } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
-import { newGame } from '../../src/game-core/game-state'
+import { newGame, type GameState } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 
 const config:GameConfig = {
@@ -12,207 +12,328 @@ const config:GameConfig = {
     time:{ ...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000 },
   },
 }
-async function setupTime(page:Page) {
-  await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, config)
+const absolute = (state:{day:number; minute?:number; hour:number}) => state.day * 1440 + (state.minute ?? Math.round(state.hour * 60))
+const clockText = (minute:number) => `${String(Math.floor(minute / 60)).padStart(2,'0')}:${String(minute % 60).padStart(2,'0')}`
+const slider = (dialog:Locator) => dialog.getByRole('slider', { name:/Время перемотки/ })
+const confirm = (dialog:Locator) => dialog.getByRole('button', { name:/^Перемотать время:/ })
+
+async function setupTime(page:Page, settings:GameConfig=config, minute=510) {
+  await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, settings)
   await page.goto('/')
   await expect(page.getByTestId('owner')).toHaveText('1000')
-  let state = newGame(config.ownerStart, { initialMinute:510, randomSeed:1 })
-  state = applyAction(state, { type:'open' }, config)
-  state = applyAction(state, { type:'transfer', direction:'in', amount:400 }, config)
-  state = applyAction(state, { type:'order-products', lines:[{ productId:'water', quantity:2 }, { productId:'juice', quantity:3 }], arrivalDay:1 }, config)
+  let state = newGame(settings.ownerStart, { initialMinute:510, randomSeed:1 })
+  state = applyAction(state, { type:'open' }, settings)
+  state = applyAction(state, { type:'transfer', direction:'in', amount:400 }, settings)
+  state = applyAction(state, { type:'order-products', lines:[{ productId:'water', quantity:2 }, { productId:'juice', quantity:3 }], arrivalDay:1 }, settings)
+  if (minute > 510) state = applyAction(state, { type:'advance-time', minutes:minute - 510 }, settings)
   await seed(page, state)
-  await expect(page.getByTestId('game-clock')).toContainText('08:30')
+  await expect(page.getByTestId('game-clock')).toContainText(clockText(minute))
   return state
 }
-async function openTime(page:Page) {
+async function openTime(page:Page, frozenClock=false) {
   const launcher = page.getByTestId('game-clock')
   await launcher.focus()
   await page.keyboard.press('Enter')
+  // Frozen browser timers also freeze Quasar transitions and QSlider sizing.
+  if(frozenClock)await page.clock.runFor(300)
   const dialog = page.getByRole('dialog', { name:'Перемотка времени', exact:true })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel('Игровой день', { exact:true })).toBeVisible()
+  await expect(slider(dialog)).toBeVisible()
+  await expect(dialog.locator('.q-slider__markers')).toHaveCount(0)
+  await expect(dialog.locator('.q-slider__marker-labels-container')).toHaveCount(0)
+  const sliderBackground = dialog.locator('.time-advance-slider')
+  await expect(sliderBackground).toHaveCSS('opacity', '1')
+  const background = await sliderBackground.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { color:style.backgroundColor, padding:[style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft] }
+  })
+  expect(background.padding).toEqual(['0px','12px','0px','12px'])
+  expect(background.color).toMatch(/(?:,\s*0\.3|\/\s*0\.3)\)$/)
+  const track = dialog.locator('.q-slider__track')
+  await expect(track).toHaveClass(/bg-transparent/)
+  await expect(track).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(track).toHaveCSS('height', '4px')
+  await expect(dialog.locator('.q-slider__inner, .q-slider__selection')).toHaveCount(0)
+  const thumb = dialog.locator('.q-slider__thumb')
+  await expect(thumb).toHaveClass(/text-primary/)
+  await expect(thumb).toHaveCSS('width', '36px')
+  await expect(thumb).toHaveCSS('height', '36px')
+  await expect(dialog.getByRole('button', { name:'Предыдущая отметка', exact:true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name:'Следующая отметка', exact:true })).toHaveCount(0)
+  await expect(dialog.getByLabel('Игровой день', { exact:true })).toHaveCount(0)
+  await expect(dialog.locator('input[type="time"]')).toHaveCount(0)
+  await expect(dialog.getByText(/^После перемотки:/)).toHaveCount(0)
+  await expect(dialog.getByText(/^Сейчас:/)).toHaveCount(0)
+  const label = confirm(dialog).locator('.q-btn__content')
+  expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await expect.poll(() => dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
   return dialog
 }
-const timeInput = (dialog:Locator) => dialog.getByLabel('Игровое время, часы и минуты', { exact:true })
-const selectedDay = (dialog:Locator) => dialog.getByLabel('Игровой день', { exact:true }).evaluate(element => element instanceof HTMLInputElement ? element.value : element.textContent?.trim())
-async function target(page:Page, dialog:Locator, day:number, time:string) {
-  await dialog.getByLabel('Игровой день', { exact:true }).click()
-  await page.getByRole('option', { name:day === 0 ? 'День 0' : `${day}-й день`, exact:true }).click()
-  await timeInput(dialog).fill(time)
+async function expectTarget(dialog:Locator, day:number, minute:number) {
+  await expect(confirm(dialog)).toHaveAttribute('id', 'time-advance-target')
+  await expect(dialog.getByTestId('time-advance-target')).toContainText(clockText(minute))
+  await expect(dialog.getByTestId('time-advance-target')).toContainText(new RegExp(`(?:день\\s*${day}|${day}-й\\s*день)`, 'i'))
+  await expect(slider(dialog)).toHaveAttribute('aria-valuetext', new RegExp(clockText(minute)))
+  await expect(slider(dialog)).toHaveAttribute('aria-valuetext', new RegExp(`(?:день\\s*${day}|${day}-й\\s*день)`, 'i'))
+  await expect(slider(dialog)).toHaveAttribute('aria-describedby', /time-advance-target/)
+  await expect(confirm(dialog).getByTestId('time-advance-target-time')).toHaveText(/^День \d+, \d{2}:\d{2}$/)
+  await expect(confirm(dialog).getByTestId('time-advance-target-duration')).toHaveText(/^через .+$/)
+  await expect(confirm(dialog)).not.toContainText(/Перемотать|[()]/)
+  const [timeLine, durationLine] = await Promise.all([
+    confirm(dialog).getByTestId('time-advance-target-time').boundingBox(),
+    confirm(dialog).getByTestId('time-advance-target-duration').boundingBox(),
+  ])
+  expect(durationLine!.y).toBeGreaterThanOrEqual(timeLine!.y + timeLine!.height - 1)
+}
+async function chooseTarget(page:Page, dialog:Locator, current:GameState, target:number, step=30) {
+  const first = Math.floor(absolute(current) / step) * step + step
+  expect(target).toBeGreaterThan(absolute(current))
+  expect(target).toBeLessThanOrEqual(absolute(current) + 1440)
+  expect((target - first) % step).toBe(0)
+  await slider(dialog).focus()
+  await page.keyboard.press('Home')
+  for (let index=0; index<(target-first)/step; index++) await page.keyboard.press('ArrowRight')
+  await expectTarget(dialog, Math.floor(target/1440), target%1440)
+}
+async function noOverflow(page:Page) {
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth>innerWidth, document.documentElement.scrollHeight>innerHeight, document.body.scrollWidth>innerWidth, document.body.scrollHeight>innerHeight])).toEqual([false,false,false,false])
+}
+async function expectNoReplay(page:Page) {
+  await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+  await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+  await expect(page.getByText(/^Купил$/)).toHaveCount(0)
 }
 
-for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) {
-  test(`абсолютная перемотка: отмена, Escape, единый учёт и14:30 после reload ${viewport.width}×${viewport.height}`, async ({ page }) => {
+for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {width:568,height:320}]) {
+  test(`ползунок: отмена, Escape, единый учёт и14:30 после reload ${viewport.width}×${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    const state = await setupTime(page)
+    let oracle = await setupTime(page)
     const before = await stored(page)
     let dialog = await openTime(page)
-    const defaultDay = await selectedDay(dialog)
-    const defaultTime = await timeInput(dialog).evaluate(element => (element as HTMLInputElement).value)
-    await target(page, dialog, 2, '14:30')
-    await dialog.getByRole('button', { name:'Отмена', exact:true }).click()
+    await expectTarget(dialog, 0, 540)
+    await slider(dialog).focus(); await page.keyboard.press('End')
+    await expectTarget(dialog, 1, 510)
+    await dialog.getByRole('button', { name:'Закрыть', exact:true }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('game-clock')).toBeFocused()
     expect(await stored(page)).toEqual(before)
     dialog = await openTime(page)
-    await expect.poll(() => selectedDay(dialog)).toBe(defaultDay)
-    await expect(timeInput(dialog)).toHaveValue(defaultTime)
+    await expectTarget(dialog, 0, 540)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('game-clock')).toBeFocused()
     expect(await stored(page)).toEqual(before)
 
-    dialog = await openTime(page)
-    await target(page, dialog, 2, '14:30')
-    await expect(dialog.getByTestId('time-advance-target')).toContainText('2-й день, 14:30')
-    await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
-    await expect(dialog).toHaveCount(0)
+    // The new UI caps one operation at a day. Retain the former multi-day
+    // economic oracle through three actual player-confirmed operations.
+    for (const target of [1440+510, 2880+510, 2880+870]) {
+      dialog = await openTime(page)
+      await chooseTarget(page, dialog, oracle, target)
+      expect(await stored(page)).toEqual(oracle) // selection itself never advances
+      await confirm(dialog).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByTestId('game-clock')).toBeFocused()
+      oracle = applyAction(oracle, { type:'advance-to', day:Math.floor(target/1440), minute:target%1440 }, config)
+      expect(await stored(page)).toEqual(oracle)
+      await expectNoReplay(page)
+      await noOverflow(page)
+    }
     await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
-    await expect(page.getByTestId('game-clock')).toBeFocused()
-    const after = await stored(page)
-    expect(after).toEqual(applyAction(state, { type:'advance-time', minutes:3240 }, config))
-    expect(after.minute).toBe(870)
-    expect(after.entries.some((entry:any) => entry.kind === 'Продажа')).toBe(true)
-    expect(after.location.orders[0].status).toBe('delivered')
-    const completed = after.visitors.filter((visit:{status:string}) => visit.status === 'completed')
+    expect(oracle.minute).toBe(870)
+    expect(oracle.entries.some(entry => entry.kind === 'Продажа')).toBe(true)
+    expect(oracle.location!.orders[0]!.status).toBe('delivered')
+    const completed = oracle.visitors!.filter(visit => visit.status === 'completed')
     expect(completed.length).toBeGreaterThan(0)
-    expect(completed.every((visit:{result?:unknown}) => visit.result !== undefined)).toBe(true)
-    await expect(page.getByTestId('scene-sale')).toHaveCount(0)
-    await expect(page.locator('[data-visit-id]')).toHaveCount(0)
-    await expect(page.getByText(/^Покупка:/)).toHaveCount(0)
-    expect(await page.evaluate(() => ({ x:document.documentElement.scrollWidth > innerWidth, y:document.documentElement.scrollHeight > innerHeight }))).toEqual({ x:false, y:false })
+    expect(completed.every(visit => visit.result !== undefined)).toBe(true)
     await page.reload()
     await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
-    expect(await stored(page)).toEqual(after)
-    await expect(page.getByTestId('scene-sale')).toHaveCount(0)
-    await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+    expect(await stored(page)).toEqual(oracle)
+    await expectNoReplay(page)
   })
 }
 
-test('ошибка сохранения перемотки оставляет диалог и исходную экономику', async ({ page }) => {
+test('ошибка сохранения сохраняет выбранную отметку и экономику; повтор выполняет цель один раз', async ({ page }) => {
   await instrumentStorage(page)
-  const state = await setupTime(page)
-  const before = await stored(page)
+  const state = await setupTime(page), before = await stored(page)
   let dialog = await openTime(page)
-  await target(page, dialog, 2, '14:30')
+  await chooseTarget(page, dialog, state, 1440+510)
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = true })
-  await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await confirm(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('Не удалось сохранить игру')
-  await expect.poll(() => selectedDay(dialog)).toContain('2-й день')
-  await expect(timeInput(dialog)).toHaveValue('14:30')
+  await expectTarget(dialog, 1, 510)
   await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
   expect(await stored(page)).toEqual(before)
-  await expect(page.getByText(/^Покупка:/)).toHaveCount(0)
+  await expectNoReplay(page)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.getByTestId('game-clock')).toBeFocused()
-  expect(await stored(page)).toEqual(before)
   dialog = await openTime(page)
-  await target(page, dialog, 2, '14:30')
-  await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await chooseTarget(page, dialog, state, 1440+510)
+  await confirm(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('Не удалось сохранить игру')
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
-  await dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await confirm(dialog).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByTestId('game-clock')).toBeFocused()
   const recovered = await stored(page)
-  expect(recovered).toEqual(applyAction(state, { type:'advance-time', minutes:3240 }, config))
-  await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
+  expect(recovered).toEqual(applyAction(state, { type:'advance-to', day:1, minute:510 }, config))
+  await expect(page.getByTestId('game-clock')).toContainText('День 1 · 08:30')
   await page.reload()
   expect(await stored(page)).toEqual(recovered)
-  await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+  await expectNoReplay(page)
 })
 
-test('день0: равный и прошлый момент отклоняются, будущее время того же дня сохраняется точно', async ({ page }) => {
-  const initial = await setupTime(page), before = await stored(page)
+test('09:37: первая цель10:00, крайняя09:30 завтра; клавиатура ползунка и подтверждение не допускают прошлого', async ({ page }) => {
+  const state = await setupTime(page, config, 577), before = await stored(page)
   const dialog = await openTime(page)
-  const confirm = dialog.getByRole('button', { name:'Подтвердить перемотку', exact:true })
-  for (const time of ['08:30','08:29']) {
-    await target(page, dialog, 0, time)
-    if (await confirm.isEnabled()) await confirm.click()
-    await expect(dialog).toContainText('Выберите день и время позже текущих.')
-    await expect(timeInput(dialog)).toHaveValue(time)
+  await expectTarget(dialog, 0, 600)
+  await expect(confirm(dialog).getByTestId('time-advance-target-time')).toHaveText('День 0, 10:00')
+  await expect(confirm(dialog).getByTestId('time-advance-target-duration')).toHaveText('через 23 мин')
+  await expect(confirm(dialog)).toHaveAccessibleName('Перемотать время: День 0, 10:00, через 23 мин')
+  await slider(dialog).focus(); await page.keyboard.press('ArrowRight'); await expectTarget(dialog, 0, 630)
+  await page.keyboard.press('ArrowLeft'); await expectTarget(dialog, 0, 600)
+  await slider(dialog).focus(); await page.keyboard.press('ArrowLeft')
+  await expectTarget(dialog, 0, 600)
+  await page.keyboard.press('End')
+  await expectTarget(dialog, 1, 570)
+  await page.keyboard.press('ArrowRight'); await expectTarget(dialog, 1, 570)
+  expect(await stored(page)).toEqual(before)
+  await page.keyboard.press('Home'); await confirm(dialog).click()
+  await expect(dialog).toHaveCount(0)
+  const result = await stored(page)
+  expect(result).toEqual(applyAction(state, { type:'advance-to', day:0, minute:600 }, config))
+  expect(result.minute).toBe(600)
+  await page.reload(); expect(await stored(page)).toEqual(result)
+})
+
+test('настраиваемый шаг15 минут и точная граница выбирают следующую отметку', async ({ page }) => {
+  const settings = { ...config, timeScaleStepMinutes:15 }
+  const state = await setupTime(page, settings, 585)
+  const dialog = await openTime(page)
+  await expectTarget(dialog, 0, 600)
+  await slider(dialog).focus(); await page.keyboard.press('ArrowRight'); await expectTarget(dialog, 0, 615)
+  await slider(dialog).focus(); await page.keyboard.press('End')
+  await expectTarget(dialog, 1, 585)
+  await page.keyboard.press('ArrowRight'); await expectTarget(dialog, 1, 585)
+  await confirm(dialog).click(); await expect(dialog).toHaveCount(0)
+  expect(await stored(page)).toEqual(applyAction(state, {type:'advance-to',day:1,minute:585},settings))
+})
+
+test('23:37: переход через полночь сохраняет события и не воспроизводит анимацию', async ({page}) => {
+  const state = await setupTime(page, config, 1417)
+  const dialog = await openTime(page)
+  await expectTarget(dialog, 1, 0)
+  await confirm(dialog).click(); await expect(dialog).toHaveCount(0)
+  const after = await stored(page)
+  expect(after).toEqual(applyAction(state,{type:'advance-to',day:1,minute:0},config))
+  expect(after.day).toBe(1); expect(after.minute).toBe(0)
+  await expectNoReplay(page)
+  await page.reload(); expect(await stored(page)).toEqual(after)
+})
+
+test('живая сессия не позволяет подтвердить отметку, ставшую прошлой', async ({page}) => {
+  const settings = {...config, retail:{...config.retail!,customersPerDay:{kiosk:0,store:0},time:{...config.retail!.time,dayRealSecondsPerHour:60,nightRealSecondsPerHour:60}}}
+  const epoch = new Date('2026-12-10T09:00:00Z')
+  await page.clock.install({time:epoch}); await page.clock.pauseAt(epoch)
+  await setupTime(page,settings,577)
+  const dialog = await openTime(page,true)
+  await expectTarget(dialog,0,600)
+  // Let each IndexedDB clock commit settle before advancing its next callback.
+  for(let offset=1;offset<=24;offset++){
+    await page.clock.runFor(1000)
+    await expect.poll(async()=>absolute(await stored(page))).toBeGreaterThanOrEqual(577+offset)
+  }
+  const before = await stored(page)
+  if (await confirm(dialog).isEnabled()) {
+    // A component may advance its selection or disable a stale target. Either
+    // strategy must never submit the old10:00 target or rewind current state.
+    await expectTarget(dialog,0,630)
+    await confirm(dialog).click()
+    await expect.poll(async()=>{await page.clock.runFor(10);return dialog.getByRole('status').count()}).toBe(0)
+    await page.clock.runFor(300)
+    await expect(dialog).toHaveCount(0)
+    expect(await stored(page)).toEqual(applyAction(before,{type:'advance-to',day:0,minute:630},settings))
+  } else {
+    await expect(dialog.getByRole('alert')).toBeVisible()
     expect(await stored(page)).toEqual(before)
   }
-  await target(page, dialog, 0, '09:02')
-  await expect(dialog.getByTestId('time-advance-target')).toContainText('день 0, 09:02')
-  await confirm.click()
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByTestId('game-clock')).toContainText('День 0 · 09:02')
-  const result = await stored(page)
-  expect(result).toEqual(applyAction(initial, { type:'advance-time', minutes:32 }, config))
-  expect(result.minute).toBe(542)
-  await page.reload()
-  expect(await stored(page)).toEqual(result)
 })
 
-test('список абсолютных порядковых дней дозагружается до100-го без изменения сохранения', async ({ page }) => {
+test('отмена вычисления до записи сохраняет цельную игру и возвращает фокус', async ({page}) => {
+  const epoch = new Date('2026-12-10T09:00:00Z')
+  await page.clock.install({time:epoch}); await page.clock.pauseAt(epoch)
+  await instrumentStorage(page)
   await setupTime(page)
-  const before = await stored(page), dialog = await openTime(page)
-  await dialog.getByLabel('Игровой день', { exact:true }).click()
-  await expect(page.getByRole('option', { name:'День 0', exact:true })).toBeVisible()
-  const hundred = page.getByRole('option', { name:'100-й день', exact:true })
-  const list = page.getByRole('listbox')
-  await expect.poll(async () => {
-    if (await hundred.count()) return 1
-    await list.evaluate(element => {
-      // QSelect gives listbox semantics to virtual content; QMenu (or the
-      // select dialog's scroll wrapper) owns the actual scroll position.
-      let scroll:Element|null = element
-      while (scroll && scroll !== document.body && scroll !== document.documentElement) {
-        if (/(auto|scroll)/.test(getComputedStyle(scroll).overflowY) && scroll.scrollHeight > scroll.clientHeight) {
-          scroll.scrollTop += Math.max(1, scroll.clientHeight * 0.75)
-          return
-        }
-        scroll = scroll.parentElement
-      }
-      throw new Error('Внутренний scroll-контейнер списка дней не найден')
-    })
-    return hundred.count()
-  }, { intervals:[50] }).toBe(1)
-  await hundred.click()
-  await timeInput(dialog).fill('14:30')
-  await expect(dialog.getByTestId('time-advance-target')).toContainText('100-й день, 14:30')
-  expect(await stored(page)).toEqual(before)
-  await dialog.getByRole('button', { name:'Отмена', exact:true }).click()
+  const before = await stored(page), dialog = await openTime(page,true)
+  await slider(dialog).focus(); await page.keyboard.press('End')
+  const puts = await page.evaluate(()=>(window as Window&{__putCount?:number}).__putCount)
+  await confirm(dialog).click()
+  await expect(dialog.getByRole('status')).toContainText('Перемотка')
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await page.clock.runFor(1)
+  await expect.poll(async()=>{await page.clock.runFor(10);return dialog.getByRole('status').count()}).toBe(0)
+  await page.clock.runFor(300)
   await expect(dialog).toHaveCount(0)
   await expect(page.getByTestId('game-clock')).toBeFocused()
+  expect(await stored(page)).toEqual(before)
+  expect(await page.evaluate(()=>(window as Window&{__putCount?:number}).__putCount)).toBe(puts)
+  await expectNoReplay(page)
+})
+
+test('на безопасном пределе нет будущих целей и нельзя начать перемотку', async ({page}) => {
+  const state = await setupTime(page)
+  const max = Number.MAX_SAFE_INTEGER
+  state.day=Math.floor(max/1440);state.minute=max%1440;state.hour=state.minute/60
+  state.visitors=[]
+  await seed(page,state)
+  const before=await stored(page)
+  await page.getByTestId('game-clock').click()
+  const dialog=page.getByRole('dialog',{name:'Перемотка времени',exact:true})
+  await expect(dialog).toBeVisible(); await expect(confirm(dialog)).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toContainText(/(?:доступн|диапазон|будущ)/i)
+  await expect(slider(dialog)).toBeDisabled()
+  expect(await stored(page)).toEqual(before)
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('game-clock')).toBeFocused()
+})
+
+test('настоящий zoom200 сохраняет доступность ползунка и подтверждения', async({},testInfo)=>{
+  const extension=new URL('../fixtures/zoom-extension/',import.meta.url).pathname
+  const context=await chromium.launchPersistentContext(testInfo.outputPath('time-zoom-profile'),{channel:'chromium',headless:true,baseURL:testInfo.project.use.baseURL!,viewport:{width:1440,height:900},args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]})
+  try{
+    let worker=context.serviceWorkers()[0];if(!worker)worker=await context.waitForEvent('serviceworker')
+    const page=await context.newPage();await setupTime(page,config,577)
+    expect(await worker.evaluate(async()=>{const chrome=(globalThis as any).chrome;const tab=(await chrome.tabs.query({})).find((item:any)=>item.url?.includes('127.0.0.1'));await chrome.tabs.setZoom(tab.id,2);return chrome.tabs.getZoom(tab.id)})).toBe(2)
+    await page.waitForFunction(()=>innerWidth===720&&devicePixelRatio===2)
+    const before=await stored(page),dialog=await openTime(page)
+    await expectTarget(dialog,0,600)
+    await slider(dialog).focus();await page.keyboard.press('ArrowRight');await expectTarget(dialog,0,630)
+    await page.keyboard.press('ArrowLeft');await expectTarget(dialog,0,600)
+    for(const control of [slider(dialog),confirm(dialog)]){
+      const box=await control.boundingBox();expect(box).not.toBeNull();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(720);expect(box!.y+box!.height).toBeLessThanOrEqual(450)
+    }
+    await noOverflow(page);await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId('game-clock')).toBeFocused();expect(await stored(page)).toEqual(before)
+  }finally{await context.close()}
 })
 
 test('скрытое состояние живой сессии и задержанные тики; закрытая страница не проигрывает пропущенный период', async ({ page, context }) => {
   const liveConfig = { ...config, retail:{ ...config.retail!, customersPerDay:{ kiosk:0, store:0 }, time:{ ...config.retail!.time, dayRealSecondsPerHour:3600, nightRealSecondsPerHour:900 } } }
   const epoch = new Date('2026-12-10T09:00:00Z')
-  await page.clock.install({ time:epoch })
-  await page.clock.pauseAt(epoch)
+  await page.clock.install({ time:epoch });await page.clock.pauseAt(epoch)
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, liveConfig)
-  await page.goto('/')
-  await expect(page.getByTestId('game-clock')).toContainText('08:30')
-  const foreground = await context.newPage()
-  await foreground.goto('about:blank')
-  await foreground.bringToFront()
-  // Headless shell has no real background tabs; Playwright emulates focus.
-  // Exercise the visibility contract explicitly, and fastForward coalesces
-  // delayed timers. Actual browser throttling is a separate manual check.
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable:true, get:() => 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
+  await page.goto('/');await expect(page.getByTestId('game-clock')).toContainText('08:30')
+  const foreground = await context.newPage();await foreground.goto('about:blank');await foreground.bringToFront()
+  // Headless shell cannot reproduce real background-tab throttling. Exercise
+  // its visibility contract and delayed timers explicitly instead.
+  await page.evaluate(() => { Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange')) })
   expect(await page.evaluate(() => document.visibilityState)).toBe('hidden')
-  await page.clock.fastForward(15000)
-  await expect(page.getByTestId('game-clock')).toContainText('08:31')
+  await page.clock.fastForward(15000);await expect(page.getByTestId('game-clock')).toContainText('08:31')
   await page.bringToFront()
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable:true, get:() => 'visible' })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
+  await page.evaluate(() => { Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'});document.dispatchEvent(new Event('visibilitychange')) })
   await foreground.close()
-  const beforeClose = await stored(page)
-  await page.goto('about:blank')
-  await page.clock.fastForward(3600000)
-  await page.goto('/')
-  await expect(page.getByTestId('game-clock')).toContainText('08:31')
-  expect(await stored(page)).toEqual(beforeClose)
-  await page.clock.fastForward(15000)
-  await expect(page.getByTestId('game-clock')).toContainText('08:32')
+  const beforeClose=await stored(page)
+  await page.goto('about:blank');await page.clock.fastForward(3600000);await page.goto('/')
+  await expect(page.getByTestId('game-clock')).toContainText('08:31');expect(await stored(page)).toEqual(beforeClose)
+  await page.clock.fastForward(15000);await expect(page.getByTestId('game-clock')).toContainText('08:32')
 })

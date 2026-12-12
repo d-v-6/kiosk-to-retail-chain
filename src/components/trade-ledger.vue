@@ -17,7 +17,7 @@ const columns:QTableColumn[]=[
   {name:'detail',label:'Детали',field:'detail',align:'left',classes:'evidence-cell'},
 ]
 // Match the bounded QTable journal viewport; no custom controls or table markup.
-const tableStyle=computed(()=>({maxHeight:`${Math.max(160,Math.min(520,$q.screen.height*.5))}px`,overscrollBehavior:'contain' as const}))
+const tableStyle=computed(()=>({maxHeight:`${Math.max(160,Math.min(520,$q.screen.height*.5))}px`}))
 async function labelTable():Promise<void>{
   await nextTick();
   // Quasar 2.36 forwards ARIA to the wrapper, not its native table (T030).
@@ -27,6 +27,6 @@ watch([table,()=>rows.value.length],()=>{void labelTable()},{flush:'post'})
 </script>
 <template>
   <section class="q-pa-md"><h2 id="trade-ledger-title" class="text-h6 q-mt-none">Журнал операций</h2>
-    <q-table ref="table" flat bordered virtual-scroll :table-style="tableStyle" :rows="rows" :columns="columns" row-key="id" :pagination="{rowsPerPage:0}" :rows-per-page-options="[0]" hide-pagination separator="cell" wrap-cells aria-labelledby="trade-ledger-title" no-data-label="Операций пока нет." />
+    <q-table class="dialog-data-table" ref="table" flat bordered virtual-scroll :table-style="tableStyle" :rows="rows" :columns="columns" row-key="id" :pagination="{rowsPerPage:0}" :rows-per-page-options="[0]" hide-pagination separator="cell" aria-labelledby="trade-ledger-title" no-data-label="Операций пока нет." />
   </section>
 </template>

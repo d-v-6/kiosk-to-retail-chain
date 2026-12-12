@@ -17,7 +17,7 @@ import {demoConfig} from '../../src/game-core/game-config'
   await page.waitForFunction(width=>innerWidth<width,before.width)
   const after=await page.evaluate(()=>({width:innerWidth,dpr:devicePixelRatio,font:getComputedStyle(document.documentElement).fontSize}))
   expect(after.width).toBe(before.width/2);expect(after.dpr).toBe(before.dpr*2);expect(after.font).toBe(before.font)
-  await openInitialLocation(page);await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Подтвердить заказ'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Начать торговый день'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Продать',exact:true}).click();await expect(page.getByTestId('cash')).toHaveText('500');await openHud(page,'Журнал'); await page.getByLabel('Поиск товара').fill('Чай');await openHud(page,'Журнал'); await selectQuasar(page,page.getByLabel('Тип операции'),'Продажа');await openHud(page,'Журнал'); await expect(page.getByTestId('filtered-totals')).toHaveText('Найдено: 1 · Деньги: 200 KRD · Товар: -10');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  await openInitialLocation(page);await openHud(page,'Торговля'); await page.getByRole('button',{name:'Пополнить кассу'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Подтвердить заказ'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Перейти к следующему дню'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Начать торговый день'}).click();await openHud(page,'Торговля'); await page.getByRole('button',{name:'Продать',exact:true}).click();await expect(page.getByTestId('cash')).toHaveText('500');await openHud(page,'Журнал'); await page.getByLabel('Поиск операций').fill('Чай');await openHud(page,'Журнал'); await selectQuasar(page,page.getByLabel('Тип операции'),'Продажа');await openHud(page,'Журнал'); await expect(page.getByTestId('filtered-totals')).toHaveText('Операций: 1 · Изменение кассы: +200 KRD');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   await page.screenshot({path:testInfo.outputPath('browser-zoom-200.png'),fullPage:true});await testInfo.attach('zoom.json',{body:JSON.stringify({zoom,before,after}),contentType:'application/json'})
  }finally{await context.close()}
 })
@@ -38,7 +38,7 @@ test('настоящий browser zoom 200%: все действия retail HUD �
   await page.waitForFunction(()=>innerWidth===720&&devicePixelRatio===2)
   const noOverflow=async()=>expect(await page.evaluate(()=>[document.documentElement.scrollWidth>innerWidth,document.documentElement.scrollHeight>innerHeight,document.body.scrollWidth>innerWidth,document.body.scrollHeight>innerHeight])).toEqual([false,false,false,false])
   await noOverflow()
-  for(const name of ['Касса','Товары','Автозаказ','Статистика']){
+  for(const name of ['Касса','Товары','Статистика']){
    const opener=page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button',{name,exact:true})
    await opener.focus();await page.keyboard.press('Enter')
    const title=name==='Статистика'?name:`${name} · Точка 1`
@@ -49,7 +49,7 @@ test('настоящий browser zoom 200%: все действия retail HUD �
     await dialog.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
     const form=page.getByRole('dialog',{name:'Пополнить кассу',exact:true})
     await expect(form.getByLabel('Сумма перевода')).toBeVisible()
-    await form.getByRole('button',{name:'Отмена',exact:true}).click()
+    await form.getByRole('button',{name:'Закрыть',exact:true}).click()
     await expect(form).toHaveCount(0)
     await expect(dialog.getByRole('button',{name:'Пополнить кассу',exact:true})).toBeFocused()
    }
@@ -59,13 +59,17 @@ test('настоящий browser zoom 200%: все действия retail HUD �
     await expect(order.getByLabel('Товар для заказа',{exact:true})).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(order).toHaveCount(0)
-   }
-   if(name==='Автозаказ'){
-    await dialog.getByRole('button',{name:'Добавить правило',exact:true}).click()
+    const configure=dialog.getByRole('button',{name:'Настроить автозаказ',exact:true})
+    await configure.focus();await page.keyboard.press('Enter')
+    const automation=page.getByRole('dialog',{name:'Автозаказ · Точка 1',exact:true})
+    await expect(automation).toBeVisible()
+    await automation.getByRole('button',{name:'Добавить правило',exact:true}).click()
     const form=page.getByRole('dialog',{name:'Новое правило автозаказа',exact:true})
     await expect(form.getByLabel('Количество заказа',{exact:true})).toBeVisible()
-    await form.getByRole('button',{name:'Отмена',exact:true}).click()
+    await form.getByRole('button',{name:'Закрыть',exact:true}).click()
     await expect(form).toHaveCount(0)
+    await page.keyboard.press('Escape');await expect(automation).toHaveCount(0)
+    await expect(configure).toBeFocused()
    }
    await noOverflow();await page.keyboard.press('Escape')
    await expect(page.getByRole('dialog')).toHaveCount(0)

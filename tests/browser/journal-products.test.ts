@@ -11,7 +11,7 @@ const config:GameConfig = {
   retail:{ ...demoConfig.retail!, products:demoConfig.retail!.products.map(product=>product.id==='water'?{...product,name:'Минеральная вода'}:product), customersPerDay:{ kiosk:0, store:0 }, time:{ ...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000 } },
 }
 
-test('журнал показывает остатки, поставки и поиск по названию из настроенного каталога', async ({page})=>{
+test('журнал показывает историю каталога без дублирования текущих остатков', async ({page})=>{
   await page.addInitScript(value=>{ (window as Window & {__retailTestConfig?:unknown}).__retailTestConfig=value },config)
   await page.goto('/')
   await expect(page.getByTestId('owner')).toHaveText('1000')
@@ -27,15 +27,20 @@ test('журнал показывает остатки, поставки и по
   await openHud(page,'Журнал')
   const dialog=page.getByRole('dialog',{name:'Статистика',exact:true})
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByTestId('inventory-row').filter({hasText:'Минеральная вода'})).toContainText('Остаток 2 · В пути 0 · Закупка 5 KRD')
-  await expect(dialog.getByTestId('inventory-row').filter({hasText:'Сок'})).toContainText('Остаток 0 · В пути 3 · Закупка 8 KRD')
-  await dialog.getByLabel('Поиск товара').fill('минеральная вода')
-  await expect(dialog.getByTestId('inventory-row')).toHaveCount(1)
-  await expect(dialog.getByTestId('filtered-totals')).toContainText('Найдено: 1 · Деньги: -10 KRD · Товар: 2')
+  await expect(dialog.getByTestId('inventory-row')).toHaveCount(0)
+  await expect(dialog.getByRole('table',{name:'Остатки и цены товаров'})).toHaveCount(0)
+  await dialog.getByLabel('Поиск операций').fill('минеральная вода')
+  await expect(dialog.getByTestId('filtered-totals')).toContainText('Операций: 1 · Изменение кассы: -10 KRD')
   const delivery=dialog.locator('tbody tr').filter({hasText:'Поставка'})
   await expect(delivery).toHaveCount(1)
   await expect(delivery).toContainText('Минеральная вода')
   await expect(delivery).toContainText('10 KRD')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button',{name:'Статистика',exact:true})).toBeFocused()
+  await page.getByRole('button',{name:'Товары',exact:true}).click()
+  const products=page.getByRole('dialog',{name:'Товары · Точка 1',exact:true})
+  const water=products.getByRole('row').filter({hasText:'Минеральная вода'})
+  const juice=products.getByRole('row').filter({hasText:'Сок'})
+  await expect(water.getByRole('cell').nth(1)).toHaveText('2')
+  await expect(juice.getByRole('cell').nth(2)).toHaveText('3')
 })

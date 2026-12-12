@@ -262,6 +262,40 @@ describe('заказы нескольких товаров', () => {
   })
 })
 
+
+
+describe('контракт дня поставки для обеих форм заказа', () => {
+  it.each([
+    { day:7, hour:18, minimum:1, cutoff:18, earliest:8 },
+    { day:7, hour:18 + 1 / 60, minimum:1, cutoff:18, earliest:9 },
+    { day:7, hour:12, minimum:3, cutoff:12, earliest:10 },
+    { day:7, hour:12 + 1 / 60, minimum:3, cutoff:12, earliest:11 },
+  ])('не принимает ранний день и сохраняет ближайший $earliest при day$day/hour$hour/minimum$minimum', ({ day, hour, minimum, cutoff, earliest }) => {
+    const settings:GameConfig = { ...config, minimumDeliveryDays:minimum, cutoffHour:cutoff, arrivalHour:11.5 }
+    const state = opened()
+    state.day = day
+    state.hour = hour
+    state.minute = Math.round(hour * 60)
+    const before = structuredClone(state)
+    // The general basket and the card's single-product basket share exactly
+    // this public action contract. Neither may reserve a rejected early date.
+    for (const lines of [[{ productId:'water', quantity:2 }, { productId:'juice', quantity:3 }], [{ productId:'water', quantity:2 }]]) {
+      expect(() => applyAction(state, { type:'order-products', lines, arrivalDay:earliest - 1 }, settings)).toThrow('Ближайшая поставка')
+      expect(state).toEqual(before)
+      const direct = structuredClone(state)
+      expect(() => placeProductOrder(direct, lines, earliest - 1, settings)).toThrow('Ближайшая поставка')
+      expect(direct).toEqual(before)
+      const ordered = applyAction(state, { type:'order-products', lines, arrivalDay:earliest }, settings)
+      const expected = lines.length === 2 ? 34 : 10
+      expect(ordered.location).toMatchObject({ cash:100, reserved:expected })
+      expect(ordered.location!.orders).toHaveLength(1)
+      expect(ordered.location!.orders[0]).toMatchObject({ arrivalDay:earliest, amount:expected, status:'planned' })
+      expect(ordered.entries).toEqual(before.entries)
+      expect(state).toEqual(before)
+    }
+  })
+})
+
 describe('наценка и товарные итоги', () => {
   it('адресная наценка после смены выбора меняет только исходную точку и сохраняет выбранную', () => {
     let state = opened()

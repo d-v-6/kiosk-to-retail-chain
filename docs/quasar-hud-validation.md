@@ -1,5 +1,9 @@
 # Quasar HUD implementation and validation
 
+## Current icon convention
+
+The acceptance update uses **Google Material Symbols Rounded** throughout the HUD and Quasar controls, with a single local font from `@quasar/extras`. The browser icon check now expects that loaded font and retains its glyph-size assertion. The SVG Material setup and validation results below describe the earlier implementation; they do not represent a new browser or production-build validation of Rounded.
+
 ## Scope and isolation
 
 - Branch: `refactor/quasar-hud`.

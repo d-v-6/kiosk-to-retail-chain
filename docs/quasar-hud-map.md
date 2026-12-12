@@ -1,5 +1,9 @@
 # Quasar-first HUD: reviewed implementation map
 
+## Current icon convention
+
+The acceptance update uses one icon family: **Google Material Symbols Rounded**. `quasar.config.ts` selects `material-symbols-rounded` for both extras and Quasar's icon set; explicit controls use `sym_r_` names, and the icon boot maps bare names to that same family. The installed extras package supplies the local font. This replaces the original SVG Material configuration recorded below; historical review results are unchanged.
+
 ## Baseline and documentation
 
 - Isolated checkout: `/Users/dmitrij/.codex/worktrees/45cb/kiosk-to-retail-chain`.

@@ -43,7 +43,7 @@ const config:GameConfig={
   retail:{...demoConfig.retail!,customersPerDay:{kiosk:0,store:0},time:{...demoConfig.retail!.time,dayRealSecondsPerHour:3600000,nightRealSecondsPerHour:3600000}},
 }
 for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:400},{width:568,height:320}]) {
-  test(`retail HUD: правая вертикальная колонка и одна касса ${viewport.width}×${viewport.height}`, async ({page},testInfo) => {
+  test(`retail HUD: адаптивные действия и одна касса ${viewport.width}×${viewport.height}`, async ({page},testInfo) => {
     await page.setViewportSize(viewport)
     await page.addInitScript(settings=>{(window as Window&{__retailTestConfig?:unknown}).__retailTestConfig=settings},config)
     await page.goto('/')
@@ -57,8 +57,8 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:32
     const actions=scene.getByRole('navigation',{name:'Действия магазина'})
     await expect(actions).toBeVisible()
     const buttons=actions.getByRole('button')
-    await expect(buttons).toHaveCount(4)
-    for (const [index,name] of ['Касса','Товары','Автозаказ','Статистика'].entries()) await expect(buttons.nth(index)).toHaveAccessibleName(name)
+    await expect(buttons).toHaveCount(3)
+    for (const [index,name] of ['Касса','Товары','Статистика'].entries()) await expect(buttons.nth(index)).toHaveAccessibleName(name)
     const cash=page.getByRole('button',{name:'Касса',exact:true})
     await expect(cash).toHaveCount(1)
     await expect(page.getByTestId('cash-scene-launcher')).toHaveCount(1)
@@ -69,16 +69,23 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:32
       return {x:box.x,y:box.y,right:box.right,bottom:box.bottom,width:box.width,height:box.height}
     }))
     const sceneBox=(await scene.boundingBox())!
+    const row=await actions.evaluate(element=>getComputedStyle(element).flexDirection==='row')
     for (const [index,box] of boxes.entries()) {
       expect(box.width).toBeGreaterThanOrEqual(44)
       expect(box.height).toBeGreaterThanOrEqual(44)
-      expect(box.x).toBeGreaterThanOrEqual(sceneBox.x+sceneBox.width/2)
+      expect(box.x).toBeGreaterThanOrEqual(sceneBox.x)
       expect(box.right).toBeLessThanOrEqual(sceneBox.x+sceneBox.width+1)
       expect(box.y).toBeGreaterThanOrEqual(sceneBox.y-1)
       expect(box.bottom).toBeLessThanOrEqual(sceneBox.y+sceneBox.height+1)
-      expect(Math.abs(box.x-boxes[0]!.x)).toBeLessThanOrEqual(1)
-      expect(Math.abs(box.width-boxes[0]!.width)).toBeLessThanOrEqual(1)
-      if(index)expect(box.y).toBeGreaterThanOrEqual(boxes[index-1]!.bottom)
+      if(row){
+        expect(Math.abs(box.y-boxes[0]!.y)).toBeLessThanOrEqual(1)
+        if(index)expect(box.x).toBeGreaterThanOrEqual(boxes[index-1]!.right)
+      }else{
+        expect(box.x).toBeGreaterThanOrEqual(sceneBox.x+sceneBox.width/2)
+        expect(Math.abs(box.x-boxes[0]!.x)).toBeLessThanOrEqual(1)
+        expect(Math.abs(box.width-boxes[0]!.width)).toBeLessThanOrEqual(1)
+        if(index)expect(box.y).toBeGreaterThanOrEqual(boxes[index-1]!.bottom)
+      }
     }
     expect(await page.evaluate(()=>[document.documentElement.scrollWidth>innerWidth,document.documentElement.scrollHeight>innerHeight,document.body.scrollWidth>innerWidth,document.body.scrollHeight>innerHeight,scrollX,scrollY])).toEqual([false,false,false,false,0,0])
     expect(await stored(page)).toEqual(state)

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { config, instrumentStorage, stored } from './audit-helpers'
+import { config, instrumentStorage, seed, stored } from './audit-helpers'
 import { openHud, closeHud } from './hud-helpers'
+import { applyAction } from '../../src/game-core/actions'
 
 async function setup(page: Page) {
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?: unknown }).__retailTestConfig = value }, config)
@@ -36,7 +37,7 @@ async function nextOpening(page: Page) {
 }
 async function summary(page: Page, name: string) {
   await closeHud(page)
-  await page.getByRole('button', { name: new RegExp(`Сводка.*${name}|${name}.*Сводка`) }).click()
+  await page.locator('#location-summary-launcher').click()
   const dialog = page.getByRole('dialog', { name, exact: true })
   await expect(dialog).toBeVisible()
   return dialog
@@ -165,4 +166,76 @@ test('выбранная сцена имеет устойчивую отличи
   await selectLocation(page, 'Юг')
   expect(await sceneColors(page)).toEqual(secondColors)
   expect((await stored(page)).location.palette).toEqual(second.palette)
+})
+
+for(const viewport of [{width:1440,height:900},{width:390,height:500},{width:568,height:320}]){
+  test(`refined development: facade name, missing funds and upgrade preserve identity ${viewport.width}×${viewport.height}`,async({page})=>{
+    await page.setViewportSize(viewport)
+    await setup(page)
+    await firstLocation(page,'Север')
+    const before=await stored(page)
+    const opener=page.locator('#location-summary-launcher')
+    await expect(opener).toHaveText('Север')
+    await expect(opener).not.toHaveClass(/q-btn--outline/)
+    await expect(opener).toHaveClass(/bg-primary/)
+    const placement=await opener.evaluate(button=>{
+      const bounds=button.getBoundingClientRect(),building=document.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
+      return {offsetX:Math.abs(bounds.x+bounds.width/2-building.x-building.width/2),fractionY:(bounds.y+bounds.height/2-building.top)/building.height}
+    })
+    expect(placement.offsetX).toBeLessThanOrEqual(2)
+    expect(placement.fractionY).toBeGreaterThanOrEqual(.2)
+    expect(placement.fractionY).toBeLessThanOrEqual(.6)
+    await opener.focus();await page.keyboard.press('Enter')
+    const dialog=page.getByRole('dialog',{name:'Север',exact:true})
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Север',{exact:true})).toHaveCount(1)
+    await expect(dialog.getByText(/Уровень.*Ларёк/)).toBeVisible()
+    for(const text of ['Касса','Зарезервировано','Доступно','Неоплаченные начисления','Остатки и поставки','Товары и цены','Цены выбранной точки'])await expect(dialog.getByText(text,{exact:true})).toHaveCount(0)
+    await expect(dialog.getByText(/Доступно в кассе:|резерв:/)).toHaveCount(0)
+    const upgrade=dialog.getByRole('button',{name:/Улучшить до магазина/})
+    await expect(upgrade).toBeDisabled()
+    await expect(dialog.getByText(/не хватает.*200|200.*не хватает/i)).toBeVisible()
+    expect(await stored(page)).toEqual(before)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(opener).toBeFocused()
+    // Prepare funds through the existing economic action; the actual upgrade
+    // still goes through the player's dialog and real persistence.
+    const funded=applyAction(before,{type:'transfer',direction:'in',amount:200},config)
+    await seed(page,funded)
+    await opener.click()
+    await expect(dialog.getByRole('button',{name:/Улучшить до магазина/})).toBeEnabled()
+    await dialog.getByRole('button',{name:/Улучшить до магазина/}).click()
+    await expect.poll(async()=> (await stored(page)).location.level).toBe('store')
+    const upgraded=await stored(page)
+    expect(upgraded.location).toMatchObject({id:before.location.id,name:'Север',palette:before.location.palette,cash:0,reserved:0,level:'store'})
+    expect(upgraded.entries.filter((entry:{kind:string})=>entry.kind==='Улучшение')).toHaveLength(1)
+    await page.keyboard.press('Escape')
+    await page.reload()
+    await expect(page.getByTestId('scene-selected-building').locator('[data-building]')).toHaveAttribute('data-building','store')
+    expect(await stored(page)).toEqual(upgraded)
+    await noPageOverflow(page)
+  })
+}
+
+test('refined header: opening option is an icon action and never selects a sentinel',async({page})=>{
+  await setup(page)
+  await firstLocation(page,'Север')
+  const before=await stored(page)
+  const control=page.getByLabel('Выбранная точка',{exact:true})
+  await control.click()
+  const action=page.getByRole('option').first()
+  await expect(action).toContainText('Открыть точку')
+  await expect(action.locator('.q-icon')).toBeVisible()
+  expect(await action.evaluate(element=>{
+    const primary=document.createElement('span');primary.className='text-primary';document.body.append(primary)
+    const color=getComputedStyle(primary).color;primary.remove()
+    return getComputedStyle(element).color===color||Array.from(element.querySelectorAll('*')).some(child=>getComputedStyle(child).color===color)
+  })).toBe(true)
+  await action.click()
+  await expect(openingDialog(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(openingDialog(page)).toHaveCount(0)
+  await expect(control).toBeFocused()
+  expect(await stored(page)).toEqual(before)
 })

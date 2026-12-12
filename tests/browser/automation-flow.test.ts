@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
@@ -18,9 +18,14 @@ async function setup(page:Page, settings = config, snapshot?:GameState) {
   await seed(page, state)
   return state
 }
-async function automation(page:Page) {
+async function automation(page:Page, legacy = false) {
   await closeHud(page)
-  const launcher = page.getByRole('button', { name:'Автозаказ', exact:true })
+  if (!legacy) {
+    await expect(page.getByTestId('scene-actions').getByRole('button', { name:'Автозаказ', exact:true })).toHaveCount(0)
+    await page.getByRole('button', { name:'Товары', exact:true }).click()
+    await expect(page.getByRole('dialog', { name:'Товары · Точка 1', exact:true })).toBeVisible()
+  }
+  const launcher = page.getByRole('button', { name:legacy ? 'Автозаказ' : 'Настроить автозаказ', exact:true })
   await launcher.focus()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name:'Автозаказ · Точка 1', exact:true })
@@ -29,6 +34,37 @@ async function automation(page:Page) {
   await expect(dialog.getByRole('button', { name:'Создать поток покупок' })).toHaveCount(0)
   await expect(dialog.getByLabel('Покупателей в день')).toHaveCount(0)
   return dialog
+}
+function rulesTable(list:Locator) {
+  return list.getByRole('table', { name:'Правила пополнения', exact:true }).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," q-table__container ")][1]')
+}
+async function tableContract(list:Locator, empty:boolean) {
+  const table = rulesTable(list)
+  await expect(table.locator('.q-table__top .q-table__title')).toHaveText('Правила пополнения')
+  await expect(table.getByRole('columnheader')).toHaveText(['Товар','Активно','Время проверки','Минимальный прогнозируемый запас','Количество заказа',''])
+  const add = table.getByRole('button', { name:'Добавить правило', exact:true })
+  await expect(add).toHaveCount(1)
+  await expect(add).toBeVisible()
+  await expect(add).toHaveClass(/q-btn--dense/)
+  await expect(add.locator('.q-icon')).toBeVisible()
+  await expect(table.locator('.q-table__bottom').getByRole('button', { name:'Добавить правило', exact:true })).toHaveCount(1)
+  // QTable uses q-table__control for its standard title too. Only the custom
+  // Add action belongs in the bottom layer: no page-size select or pager buttons.
+  await expect(table.locator('.q-table__bottom').getByRole('combobox')).toHaveCount(0)
+  await expect(table.locator('.q-table__bottom').getByRole('button')).toHaveCount(1)
+  await expect(table.locator('.q-table__bottom')).not.toContainText(/Строк на странице|из \d+|из:/)
+  const [tableBox, addBox] = await Promise.all([table.boundingBox(), add.boundingBox()])
+  expect(tableBox).not.toBeNull(); expect(addBox).not.toBeNull()
+  expect(addBox!.x - tableBox!.x).toBeLessThanOrEqual(24)
+  if (empty) await expect(table).toContainText('Правил пока нет.')
+  const journal = list.getByRole('table', { name:'Журнал заказов', exact:true }).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," q-table__container ")][1]')
+  await expect(journal.locator('.q-table__top .q-table__title')).toHaveText('Журнал заказов')
+  expect(await journal.evaluate(element => {
+    let previous = element.previousElementSibling
+    while (previous && !previous.getBoundingClientRect().height) previous = previous.previousElementSibling
+    return previous?.classList.contains('q-separator') ?? false
+  })).toBe(false)
+  return add
 }
 async function noOverflow(page:Page) {
   expect(await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, document.documentElement.scrollHeight > innerHeight])).toEqual([false,false])
@@ -39,22 +75,27 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await page.setViewportSize(viewport)
     const before = await setup(page)
     const list = await automation(page)
+    const add = await tableContract(list, true)
     await expect(list.getByText('Правил пока нет.', { exact:true })).toBeVisible()
-    await list.getByRole('button', { name:'Добавить правило', exact:true }).click()
+    await add.click()
     const form = page.getByRole('dialog', { name:'Новое правило автозаказа', exact:true })
     await selectQuasar(page, form.getByLabel('Товар', { exact:true }), 'Вода')
     await form.getByLabel('Время проверки', { exact:true }).fill('10:15')
     await form.getByLabel('Минимальный прогнозируемый запас', { exact:true }).fill('12')
     await form.getByLabel('Количество заказа', { exact:true }).fill('7')
-    await form.getByRole('button', { name:'Отмена', exact:true }).click()
+    await form.getByRole('button', { name:'Закрыть', exact:true }).click()
+    await expect(form).toHaveCount(0)
+    await expect(add).toBeFocused()
     expect(await stored(page)).toEqual(before)
-    await list.getByRole('button', { name:'Добавить правило', exact:true }).click()
+    await add.click()
     await selectQuasar(page, form.getByLabel('Товар', { exact:true }), 'Вода')
     await form.getByLabel('Время проверки', { exact:true }).fill('10:15')
     await form.getByLabel('Минимальный прогнозируемый запас', { exact:true }).fill('12')
     await form.getByLabel('Количество заказа', { exact:true }).fill('7')
     await form.getByRole('button', { name:'Добавить правило', exact:true }).click()
     await expect(form).toHaveCount(0)
+    await expect(add).toBeFocused()
+    await tableContract(list, false)
     const active = list.getByRole('switch', { name:'Автозаказ: Вода', exact:true })
     await expect(active).toBeChecked()
     const created = await stored(page)
@@ -64,11 +105,12 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     expect(typeof rule.id).toBe('string')
     await active.click()
     await expect(active).not.toBeChecked()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(page.getByRole('dialog')).toHaveCount(2)
     await expect(list).toBeVisible()
     await expect.poll(async () => (await stored(page)).location.replenishmentRules[0].active).toBe(false)
     await page.reload()
     const restored = await automation(page)
+    await tableContract(restored, false)
     await expect(restored.getByRole('switch', { name:'Автозаказ: Вода', exact:true })).not.toBeChecked()
     const remove = restored.getByRole('button', { name:'Удалить правило: Вода', exact:true })
     await remove.click()
@@ -83,6 +125,8 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await expect(confirmation).toHaveCount(0)
     await expect(restored).toBeVisible()
     await expect(restored.getByText('Правил пока нет.', { exact:true })).toBeVisible()
+    const restoredAdd = await tableContract(restored, true)
+    await expect(restoredAdd).toBeFocused()
     const removed = await stored(page)
     expect(removed.location.replenishmentRules).toEqual([])
     expect(removed.location.orders).toEqual(before.location!.orders)
@@ -90,7 +134,11 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     expect(removed.location.reserved).toBe(before.location!.reserved)
     await noOverflow(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name:'Автозаказ', exact:true })).toBeFocused()
+    await expect(page.getByRole('dialog', { name:'Автозаказ · Точка 1', exact:true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name:'Настроить автозаказ', exact:true })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('button', { name:'Товары', exact:true })).toBeFocused()
     await page.reload()
     await automation(page)
     expect((await stored(page)).location.replenishmentRules).toEqual([])
@@ -101,6 +149,7 @@ test('ошибка создания/active/удаления сохраняет �
   await instrumentStorage(page)
   await setup(page)
   const list = await automation(page)
+  await tableContract(list, true)
   await list.getByRole('button', { name:'Добавить правило', exact:true }).click()
   const form = page.getByRole('dialog', { name:'Новое правило автозаказа', exact:true })
   await selectQuasar(page, form.getByLabel('Товар', { exact:true }), 'Сок')
@@ -156,24 +205,26 @@ test('legacy динамика и evidence сохраняют экономику,
   expect(state.location!.reserved).toBe(0)
   expect(state.location!.lots.reduce((sum,lot) => sum + lot.quantity, 0)).toBe(37)
   await setup(page, legacyConfig, state)
-  const list = await automation(page)
+  const list = await automation(page, true)
   await expect(list.getByText('Старое динамическое правило', { exact:true })).toBeVisible()
   await expect(list.getByText('Рассчитывается автоматически', { exact:true })).toBeVisible()
-  await expect(list.getByRole('heading', { name:'Журнал заказов' })).toBeVisible()
+  const journal = list.getByRole('table', { name:'Журнал заказов', exact:true }).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," q-table__container ")][1]')
+  await expect(journal.locator('.q-table__top .q-table__title')).toHaveText('Журнал заказов')
+  expect(await journal.evaluate(element => element.previousElementSibling?.classList.contains('q-separator') ?? false)).toBe(false)
   await expect(list.getByRole('cell', { name:'Автозаказ', exact:true })).toHaveCount(3)
   await expect(list).toContainText('стартовый прогноз')
   expect((await stored(page)).location.orders).toEqual(state.location!.orders)
   await openHud(page, 'Журнал')
-  await page.getByLabel('Поиск товара').fill('Чай')
+  await page.getByLabel('Поиск операций').fill('Чай')
   await selectQuasar(page, page.getByRole('combobox', { name:/^Точка/ }), 'location-1')
   await selectQuasar(page, page.getByLabel('Тип операции'), { label:'Продажа' })
-  await expect(page.getByTestId('filtered-totals')).toContainText('Найдено: 30')
-  await expect(page.getByTestId('filtered-totals')).toContainText(/Деньги: 600/)
+  await expect(page.getByTestId('filtered-totals')).toContainText('Операций: 30')
+  await expect(page.getByTestId('filtered-totals')).toContainText(/Изменение кассы: \+600/)
   const table = page.getByTestId('operation-journal').locator('.evidence-table')
   await table.locator('.q-table__middle').evaluate(element => { element.scrollTop = element.scrollHeight })
   await expect(table.locator('tbody tr').filter({ has:page.getByRole('cell', { name:'1', exact:true }) }).last()).toBeVisible()
   await page.reload()
-  await automation(page)
+  await automation(page, true)
   const reloaded = await stored(page)
   expect(reloaded.location).toEqual(state.location)
   expect(reloaded.entries).toEqual(state.entries)

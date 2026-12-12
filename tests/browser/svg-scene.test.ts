@@ -120,12 +120,12 @@ test(`SVG: fits narrow and short screens without scene input interception`, asyn
   await expect(page.locator('.svg-scene-art')).toHaveAttribute('aria-hidden','true')
   await expect(page.locator('.svg-scene-art')).toHaveCSS('pointer-events','none')
   await expect(page.getByTestId('store-scene').locator('[aria-live]')).toHaveCount(0)
-  // Art remains decorative; the four standard Quasar actions occupy the HUD
+  // Art remains decorative; the four legacy Quasar actions occupy the HUD
   // column inside its bounds, with exactly one cash action.
-  await expect(page.getByTestId('store-scene').getByRole('button')).toHaveCount(4)
+  await expect(page.getByTestId('store-scene').getByRole('navigation',{name:'Действия магазина'}).getByRole('button')).toHaveCount(4)
   // QBtn can insert its non-tabbable refocus helper after closing a dialog.
   // No extra form controls, custom button roles or other focus targets belong
-  // to the decorative art or scene outside the four real Quasar buttons.
+  // to the decorative art or scene outside the standard Quasar buttons.
   await expect(page.getByTestId('store-scene').locator('input,select,textarea,a[href],[contenteditable="true"],[role="button"]:not(button),[tabindex]:not(button):not(.q-focus-helper[tabindex="-1"])')).toHaveCount(0)
   await expect(page.getByTestId('store-scene').getByRole('button',{name:'Касса',exact:true})).toHaveCount(1)
   await page.getByTestId('cash-scene-launcher').focus()
@@ -305,6 +305,67 @@ test('SVG framing fills the block, shows one selected facade and resizes continu
   }
 })
 
+async function worldComposition(page:Page) {
+  return page.getByTestId('store-scene').evaluate(async scene=>{
+    // Measure after ResizeObserver/Vue have settled, without a timing sleep.
+    const measure=()=>{
+      const bounds=scene.getBoundingClientRect()
+      const building=scene.querySelector('[data-testid="scene-selected-building"]')!.getBoundingClientRect()
+      const tree=scene.querySelector('[data-testid="scene-tree"]')!.getBoundingClientRect()
+      const ground=scene.querySelector('[data-testid="scene-ground"]')!.getBoundingClientRect()
+      const light=scene.querySelector('[data-testid="scene-sun"],[data-testid="scene-moon"]')!.getBoundingClientRect()
+      return {
+        bounds:bounds.toJSON(),building:building.toJSON(),light:light.toJSON(),
+        aspect:building.width/building.height,
+        treeX:(tree.x+tree.width/2-building.x-building.width/2)/building.width,
+        treeY:(tree.y+tree.height/2-building.y-building.height/2)/building.height,
+        treeWidth:tree.width/building.width,treeHeight:tree.height/building.height,
+        groundY:(ground.top-building.bottom)/building.height,
+        lightInside:light.left>=bounds.left&&light.right<=bounds.right&&light.top>=bounds.top&&light.bottom<=bounds.bottom,
+      }
+    }
+    let previous='',unchanged=0
+    for(let frame=0;frame<30;frame++){
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+      const result=measure(),serialized=JSON.stringify(result)
+      unchanged=serialized===previous?unchanged+1:0
+      if(unchanged>=3)return result
+      previous=serialized
+    }
+    throw new Error('World composition did not settle within 30 animation frames')
+  })
+}
+
+test('refined scene: contain centers both levels and keeps world objects fixed across aspect ratios',async({page})=>{
+  await start(page,true)
+  for(const level of ['kiosk','store'] as const){
+    await seedScene(page,level)
+    const saved=await stored(page)
+    let reference:Awaited<ReturnType<typeof worldComposition>>|undefined
+    for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:600,height:600},{width:500,height:540},{width:568,height:320},{width:320,height:400},{width:1200,height:320}]){
+      await page.setViewportSize(viewport)
+      await expect(page.getByTestId('scene-tree')).toHaveCount(1)
+      await expect(page.getByTestId('scene-ground')).toHaveCount(1)
+      const composition=await worldComposition(page)
+      const {bounds,building}=composition
+      expect(building.left,JSON.stringify({level,viewport,composition})).toBeGreaterThanOrEqual(bounds.left+4)
+      expect(building.right).toBeLessThanOrEqual(bounds.right-4)
+      expect(building.top).toBeGreaterThanOrEqual(bounds.top+4)
+      expect(building.bottom).toBeLessThanOrEqual(bounds.bottom-4)
+      expect(Math.abs(building.x+building.width/2-bounds.x-bounds.width/2)).toBeLessThanOrEqual(2)
+      expect(Math.abs(building.y+building.height/2-bounds.y-bounds.height/2)).toBeLessThanOrEqual(2)
+      // Celestial bodies follow the visible viewBox, independently of fixed scenery.
+      expect(composition.lightInside).toBe(true)
+      if(reference){
+        expect(composition.aspect).toBeCloseTo(reference.aspect,3)
+        for(const key of ['treeX','treeY','treeWidth','treeHeight','groundY'] as const)expect(composition[key],`${key} at ${viewport.width}×${viewport.height}`).toBeCloseTo(reference[key],2)
+      }else reference=composition
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight&&document.body.scrollWidth<=innerWidth&&document.body.scrollHeight<=innerHeight&&scrollX===0&&scrollY===0)).toBe(true)
+      expect(await stored(page)).toEqual(saved)
+    }
+  }
+})
+
 for (const viewport of [{width:844,height:390},{width:667,height:375},{width:568,height:320},{width:598,height:400},{width:599,height:400},{width:600,height:400},{width:599,height:399},{width:599,height:401},{width:479,height:400},{width:399,height:400},{width:320,height:400},{width:599,height:500},{width:599,height:501}]) {
   test(`empty SVG plot and opening feedback remain usable at ${viewport.width}×${viewport.height}`, async ({page},testInfo) => {
     await page.setViewportSize(viewport)
@@ -441,8 +502,14 @@ test('four phases change lighting without moving scene objects or cash controls'
       await seed(page,state)
       await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day',phase)
       await expect(page.locator('[data-scene-layer="background"]')).toHaveAttribute('data-palette',phase)
-      await expect(page.getByTestId('scene-sun')).toHaveCount(phase==='night'?0:1)
-      await expect(page.getByTestId('scene-moon')).toHaveCount(phase==='night'?1:0)
+      await expect(page.getByTestId('scene-sun')).toHaveCount(hour>=6&&hour<18?1:0)
+      await expect(page.getByTestId('scene-moon')).toHaveCount(hour>=6&&hour<18?0:1)
+      const actions=page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button')
+      await expect(actions).toHaveCount(3)
+      for(const action of await actions.all()){
+        await expect(action).toHaveClass(/q-btn--outline/)
+        await expect(action.locator('.q-icon').first()).toBeVisible()
+      }
       backgrounds.add(await page.locator('[data-scene-layer="background"] > rect').first().evaluate(el=>getComputedStyle(el).fill))
       const geometry=await settledSceneGeometry(page)
       if(before)expect(geometry).toEqual(before)
@@ -454,6 +521,109 @@ test('four phases change lighting without moving scene objects or cash controls'
     }
     expect(backgrounds.size).toBe(4)
   }
+})
+
+test('sun and moon follow the visible scene arc across sunrise, sunset and midnight',async({page})=>{
+  await start(page,true)
+  await seedScene(page,'store')
+  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:1200,height:320}]){
+    await page.setViewportSize(viewport)
+    const state=await stored(page)
+    const positions=new Map<number,{x:number;y:number}>()
+    for(const hour of [6,12,17+59/60,18,23+59/60,0,1/60,5+59/60]){
+      state.hour=hour
+      await seed(page,state)
+      const body=hour>=6&&hour<18?'sun':'moon'
+      await expect(page.getByTestId(`scene-${body}`)).toHaveCount(1)
+      const composition=await worldComposition(page)
+      if(hour===6||hour===18)expect(composition.light.right).toBeLessThan(composition.bounds.left)
+      else if(hour===17+59/60||hour===5+59/60)expect(composition.light.left).toBeGreaterThan(composition.bounds.right)
+      else expect(composition.lightInside).toBe(true)
+      positions.set(hour,await page.getByTestId('scene-celestial').evaluate(el=>{
+        const transform=(el as unknown as SVGGraphicsElement).transform.baseVal.consolidate()!.matrix
+        return {x:transform.e,y:transform.f}
+      }))
+      expect(await stored(page)).toEqual(state)
+    }
+    const dawn=positions.get(6)!,noon=positions.get(12)!,dusk=positions.get(17+59/60)!
+    const roofY=await page.getByTestId('scene-selected-building').evaluate(el=>(el as unknown as SVGGraphicsElement).getBBox().y)
+    const visibleHeight=await page.getByTestId('store-scene').locator('svg').first().evaluate(el=>(el as SVGSVGElement).viewBox.baseVal.height)
+    expect(dawn.y).toBeCloseTo(roofY+visibleHeight/5,5)
+    expect(dawn.x).toBeLessThan(noon.x)
+    expect(noon.x).toBeLessThan(dusk.x)
+    expect(noon.y).toBeLessThan(dawn.y)
+    expect(noon.y).toBeLessThan(dusk.y)
+    expect(positions.get(18)).toEqual(dawn)
+    expect(positions.get(0)).toEqual(noon)
+    expect(positions.get(23+59/60)!.x).toBeLessThan(positions.get(0)!.x)
+    expect(positions.get(0)!.x).toBeLessThan(positions.get(1/60)!.x)
+    expect(positions.get(5+59/60)!.x).toBeCloseTo(dusk.x,8)
+  }
+})
+
+test('celestial colors stay fixed while ambient lighting still affects only the scenery',async({page})=>{
+  const active:GameConfig={...retailConfig,dayPhase:{boundaries:{morning:360,day:600,evening:840,night:1320}}}
+  await start(page,true,active)
+  await seedScene(page,'store')
+  const state=await stored(page)
+  const colors=new Map<string,string>()
+  for(const [hour,phase,body,expected] of [
+    [7,'morning','sun','rgb(255, 213, 79)'],
+    [12,'day','sun','rgb(255, 213, 79)'],
+    [16,'evening','sun','rgb(255, 213, 79)'],
+    [19,'evening','moon','rgb(255, 236, 179)'],
+    [23,'night','moon','rgb(255, 236, 179)'],
+  ] as const){
+    state.hour=hour
+    await seed(page,state)
+    await expect(page.getByTestId('store-scene')).toHaveAttribute('data-time-of-day',phase)
+    const color=await page.getByTestId(`scene-${body}`).evaluate(el=>{
+      for(let node:Element|null=el;node&&node.tagName.toLowerCase()!=='svg';node=node.parentElement){
+        if(getComputedStyle(node).filter!=='none')throw new Error('Ambient filter reached celestial body')
+      }
+      return getComputedStyle(el).fill
+    })
+    expect(color).toBe(expected)
+    if(colors.has(body))expect(color).toBe(colors.get(body))
+    colors.set(body,color)
+    for(const layer of ['locations','landscape']){
+      const element=page.locator(`[data-scene-layer="${layer}"]`)
+      if(phase==='day')await expect(element).not.toHaveAttribute('filter',/./)
+      else await expect(element).toHaveAttribute('filter','url(#svg-scene-lighting)')
+    }
+    // Lighting lives in isolated filter inputs, with no full-scene veil above the light.
+    await expect(page.getByTestId('store-scene').locator('svg.svg-scene-art > rect')).toHaveCount(0)
+    expect(await stored(page)).toEqual(state)
+  }
+})
+
+test('celestial interpolation changes only SVG between committed minutes and respects reduced motion',async({page})=>{
+  const active:GameConfig={...retailConfig,retail:{...retailConfig.retail!,time:{...retailConfig.retail!.time,dayRealSecondsPerHour:30,nightRealSecondsPerHour:30}}}
+  const epoch=new Date('2026-12-11T09:00:00Z')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.clock.install({time:epoch})
+  await page.clock.pauseAt(epoch)
+  await start(page,true,active)
+  await seedScene(page,'store')
+  const x=()=>page.getByTestId('scene-celestial').evaluate(el=>(el as unknown as SVGGraphicsElement).transform.baseVal.consolidate()!.matrix.e)
+  const before=await x()
+  await page.clock.runFor(500)
+  await expect.poll(async()=>(await stored(page)).minute).toBe(601)
+  const committed=await stored(page)
+  await page.clock.runFor(200)
+  const midway=await x()
+  expect(midway).toBeGreaterThan(before)
+  expect(await stored(page)).toEqual(committed)
+  await page.clock.runFor(100)
+  expect(await x()).toBeGreaterThan(midway)
+  expect(await stored(page)).toEqual(committed)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect.poll(()=>page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+  await page.clock.runFor(0)
+  const snapped=await x()
+  await page.clock.runFor(100)
+  expect(await x()).toBe(snapped)
+  expect(await stored(page)).toEqual(committed)
 })
 
 const defaultPhaseCases:[number,DayPhase][]=[

@@ -27,6 +27,140 @@ class MemoryRepository implements GameRepository {
 afterEach(() => { vi.useRealTimers() })
 
 describe('живые часы игры', () => {
+  it('публикует минуту в её субсекундный срок, не ожидая секундного тика',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:600}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    service.setTimeScale(120)
+    service.startClock(updates,errors)
+    try{
+      await vi.advanceTimersByTimeAsync(499)
+      expect(service.state!.hour).toBe(10)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.hour).toBe(10+1/60)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(repo.state).toEqual(service.state)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(service.state!.hour).toBe(10+2/60)
+      expect(updates).toHaveBeenCalledTimes(2)
+      expect(errors).not.toHaveBeenCalled()
+    }finally{service.stopClock()}
+  })
+
+  it('перепланирует срок при смене скорости, сохраняя уже прошедшую долю минуты',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:600}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    service.setTimeScale(1)
+    service.startClock(updates,errors)
+    try{
+      await vi.advanceTimersByTimeAsync(30_000)
+      service.setTimeScale(2)
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.hour).toBe(10+1/60)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(errors).not.toHaveBeenCalled()
+    }finally{service.stopClock()}
+  })
+
+  it('ограничивает частоту очень быстрой модели, объединяя все наступившие минуты',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:600}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    service.setTimeScale(6000)
+    service.startClock(updates,errors)
+    try{
+      await vi.advanceTimersByTimeAsync(99)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(901)
+      expect(updates).toHaveBeenCalledTimes(10)
+      expect(service.state!.hour).toBe(11+40/60)
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    }finally{service.stopClock()}
+  })
+
+  it('при медленном сохранении держит одну запись и затем объединяет накопившиеся минуты',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:600}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    const save=repo.save.bind(repo)
+    let release!:()=>void,blocked=true
+    const gate=new Promise<void>(resolve=>{release=resolve})
+    const saves=vi.fn(async(next:GameState,revision:number|null)=>{
+      if(blocked){blocked=false;await gate}
+      await save(next,revision)
+    })
+    repo.save=saves
+    service.setTimeScale(6000)
+    service.startClock(updates,errors)
+    try{
+      await vi.advanceTimersByTimeAsync(600)
+      expect(saves).toHaveBeenCalledOnce()
+      expect(updates).not.toHaveBeenCalled()
+      expect(service.state!.hour).toBe(10)
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(service.state!.hour).toBe(10+10/60)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(saves).toHaveBeenCalledTimes(2)
+      expect(updates).toHaveBeenCalledTimes(2)
+      expect(service.state!.hour).toBe(11+10/60)
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    }finally{release();service.stopClock()}
+  })
+
+  it('частые команды и установки скорости не отодвигают уже назначенную минуту',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:600}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    service.setTimeScale(6000)
+    service.startClock(updates,errors)
+    try{
+      await vi.advanceTimersByTimeAsync(50)
+      await service.dispatch({type:'open'})
+      service.setTimeScale(6000)
+      await vi.advanceTimersByTimeAsync(49)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(service.state!.hour).toBe(10+10/60)
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    }finally{service.stopClock()}
+  })
+
+  it('после ручной перемотки перепланирует следующую минуту по скорости нового периода',async()=>{
+    vi.useFakeTimers()
+    const active:GameConfig={...config,retail:{...config.retail!,time:{...config.retail!.time,initialMinute:1079}}}
+    const repo=new MemoryRepository(),service=new GameService(repo,active),updates=vi.fn(),errors=vi.fn()
+    await service.initialize()
+    service.startClock(updates,errors)
+    try{
+      const advancing=service.dispatch({type:'advance-to',day:0,minute:1080})
+      await vi.advanceTimersByTimeAsync(0)
+      await advancing
+      await vi.advanceTimersByTimeAsync(999)
+      expect(service.state!.hour).toBe(18)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.hour).toBe(18+1/60)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    }finally{service.stopClock()}
+  })
+
   it('учитывает смену ночной скорости на дневную и публикует только сохранённый снимок', async () => {
     vi.useFakeTimers()
     const repo = new MemoryRepository(), service = new GameService(repo, config)

@@ -33,7 +33,11 @@ async function openFundedDemo(page:Page) {
 async function openAdvance(page:Page) {
   await page.getByTestId('game-clock').click()
   const dialog = page.getByRole('dialog', { name:'Перемотка времени', exact:true })
-  await expect(dialog.getByLabel('Игровой день',{exact:true})).toHaveValue('1-й день')
+  const slider=dialog.getByRole('slider',{name:'Время перемотки',exact:true})
+  await expect(slider).toBeVisible()
+  await slider.focus()
+  await page.keyboard.press('End')
+  await expect(dialog.getByTestId('time-advance-target')).toContainText('08:30')
   return dialog
 }
 
@@ -44,7 +48,7 @@ function expenseRows(state:any) {
 test('случайные расходы демо видны в журнале и сохраняются после перезагрузки', async ({ page }) => {
   await openFundedDemo(page)
   const advance = await openAdvance(page)
-  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
   await expect(advance).toHaveCount(0)
   await expect(page.getByTestId('game-clock')).toContainText('День 1 · 08:30')
   const after = await stored(page)
@@ -79,13 +83,13 @@ test('отказ сохранения расходов не меняет кас�
   const before = await stored(page)
   const advance = await openAdvance(page)
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = true })
-  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
   await expect(advance.getByRole('alert')).toContainText('Не удалось сохранить игру')
   expect(await stored(page)).toEqual(before)
   await expect(page.getByTestId('cash-scene-available')).toHaveText('400 KRD')
   await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
-  await advance.getByRole('button', { name:'Подтвердить перемотку', exact:true }).click()
+  await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
   await expect(advance).toHaveCount(0)
   const after = await stored(page)
   const rows = expenseRows(after)

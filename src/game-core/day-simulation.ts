@@ -6,7 +6,7 @@ import {futureDay} from './delivery-date'
 import {checkAutoOrder,checkReplenishmentRules} from './auto-replenishment'
 import {addDemand,purchaseProbability} from './demand'
 import {sell,receiveDeliveries} from './trade-actions'
-import {randomValue,scheduleVisits,completeVisit} from './visitors'
+import {randomValue,scheduleVisits,completeVisit,createCurrentVisit} from './visitors'
 import {updatePopularity} from './popularity'
 
 function selectedConfig(config:GameConfig,loc:Location):GameConfig {
@@ -39,6 +39,17 @@ function processVisit(state:GameState,config:GameConfig,visit:Visit,controlled:b
   items.push({productId:product.id,name:product.name,requested:desired,sold:quantity,unfulfilled:desired-quantity,unitPrice,amount:lineTotal(unitPrice,quantity)})
  }
  completeVisit(state,visit,items,firstEntry)
+}
+
+/** Explicit debug visit still uses ordinary demand, inventory, FIFO and result processing. */
+export function addCurrentCustomer(state:GameState,config:GameConfig):void {
+ const retail=config.retail,minute=gameMinute(state),location=state.location
+ if(!retail)throw new Error('Симуляция покупателей не настроена')
+ if(!location?.id||!state.locations?.some(item=>item.id===location.id))throw new Error('Сначала выберите торговую точку')
+ if(!Number.isSafeInteger(state.day)||state.day<0||!Number.isSafeInteger(state.day*1440+minute))throw new Error('Некорректный игровой день')
+ if(minute<retail.time.startMinute||minute>=retail.time.endMinute)throw new Error('Покупатель доступен только в торговые часы')
+ const visit=createCurrentVisit(state,location.id,minute)
+ processVisit(state,config,visit,false)
 }
 
 // One global timeline: finish today's events in all locations before any next-day event.

@@ -28,6 +28,18 @@ export function scheduleVisits(state:GameState, config:GameConfig, controlled?:{
  state.visitors.sort((a,b)=>a.day-b.day||a.minute-b.minute||a.id.localeCompare(b.id))
 }
 
+/** Add one explicit current-time visit without consuming randomness or rebuilding the schedule. */
+export function createCurrentVisit(state:GameState,locationId:string,minute:number):Visit {
+ const visits=state.visitors??(state.visitors=[])
+ const prefix=`debug-visit-${state.day}-${locationId}-${minute}-${state.revision}`
+ const existing=new Set(visits.map(visit=>visit.id))
+ let id=prefix,suffix=1
+ while(existing.has(id))id=`${prefix}-${suffix++}`
+ const visit:Visit={id,locationId,day:state.day,minute,status:'scheduled'}
+ visits.push(visit)
+ return visit
+}
+
 /** Attach only this visit's freshly produced sales; the service persists before presenting them. */
 export function completeVisit(state:GameState,visit:Visit,items:VisitResultItem[],firstEntry:number):void {
  if(visit.status!=='scheduled')throw new Error('Визит уже завершён')

@@ -16,9 +16,12 @@ async function selectReportTab(page:Page,dialog:Locator,area:HudArea,keyboard:bo
 
 // Navigate through the same controls a player uses; never change product state.
 export async function closeHud(page: Page) {
-  if (await page.getByRole('dialog').count()) {
+  while (await page.getByRole('dialog').count()) {
+    await expect(page.locator('.q-dialog [class*="-leave-active"], .q-dialog [class*="-enter-active"]')).toHaveCount(0)
+    const count=await page.getByRole('dialog').count()
+    if(count===0)break
     await page.keyboard.press('Escape')
-    await expect(page.locator('.q-dialog')).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(count-1)
   }
 }
 export async function openHud(page: Page, area: HudArea, keyboard = false) {
@@ -28,14 +31,20 @@ export async function openHud(page: Page, area: HudArea, keyboard = false) {
   await expect(page.locator('.q-banner[role="status"]')).toHaveCount(0)
   await expect(page.locator('.q-dialog [class*="-leave-active"]')).toHaveCount(0)
   const report = area === 'Итоги' || area === 'Журнал' || area === 'Прогноз'
-  const name = report ? 'Статистика' : area === 'Автозаказ' || area === 'Касса' ? `${area} · ${(await stored(page)).location.name}` : area === 'Настройки' ? (await stored(page)).location.name : titles[area]
+  const name = report ? 'Статистика' : area === 'Автозаказ' ? `${area} · ${(await stored(page)).location.name}` : area === 'Настройки' || area === 'Касса' ? (await stored(page)).location.name : titles[area]
   const dialog = page.getByRole('dialog', { name, exact:true })
   if (await dialog.isVisible()) {
     if (report) await selectReportTab(page,dialog,area,keyboard)
     return
   }
   await closeHud(page)
-  const launcher = report ? page.getByRole('button', { name:'Статистика', exact:true }) : area === 'Настройки' ? page.getByRole('button', { name:/^Сводка точки / }) : page.getByRole('button', { name:area, exact:true })
+  const retail=Boolean((await stored(page)).location?.products)
+  if(area==='Автозаказ'&&retail){
+    const products=page.getByRole('button',{name:'Товары',exact:true})
+    if(keyboard){await tabTo(page,products);await page.keyboard.press('Enter')}else await products.click()
+    await expect(page.getByRole('dialog',{name:`Товары · ${(await stored(page)).location.name}`,exact:true})).toBeVisible()
+  }
+  const launcher = report ? page.getByRole('button', { name:'Статистика', exact:true }) : area === 'Настройки' || area === 'Касса' ? page.getByRole('button', { name:'Касса', exact:true }) : area==='Автозаказ'&&retail ? page.getByRole('button',{name:'Настроить автозаказ',exact:true}) : page.getByRole('button', { name:area, exact:true })
   if (keyboard) { await tabTo(page, launcher); await page.keyboard.press('Enter') }
   else await launcher.click()
   await expect(dialog).toBeVisible()
@@ -62,7 +71,7 @@ export async function openAnotherLocation(page:Page) {
   const count=(await stored(page)).locations.length
   await closeHud(page)
   await page.getByLabel('Выбранная точка',{exact:true}).click()
-  await page.getByRole('option').filter({hasText:'Открыть точку…'}).click()
+  await page.getByRole('option',{name:'Открыть точку',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Открыть точку',exact:true})
   await dialog.getByLabel('Имя точки',{exact:true}).fill(`Точка ${count+1}`)
   await dialog.getByRole('button',{name:/^Открыть ·/}).click()

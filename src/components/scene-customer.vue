@@ -4,7 +4,6 @@ withDefaults(defineProps<{ level:'kiosk'|'store'; purchased?:boolean }>(), { pur
 <template>
   <!-- Exception: a decorative scene character has no Quasar equivalent. -->
   <g :transform="level === 'store' ? 'translate(58 0)' : undefined">
-    <ellipse cx="337" cy="303" rx="22" ry="5" fill="#91AD86" />
     <path d="m329 277-2 23m18-23 3 23" stroke="#294D43" stroke-width="6" stroke-linecap="round" />
     <path d="M323 246q14-10 27 0l5 34h-37z" fill="#BA6953" stroke="#294D43" stroke-width="2.5" stroke-linejoin="round" />
     <circle cx="337" cy="231" r="11" fill="#D6A880" stroke="#294D43" stroke-width="2.5" />

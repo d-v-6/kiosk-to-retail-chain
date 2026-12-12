@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import DialogHeader from './dialog-header.vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import type { Action } from '../game-core/actions'
 import type { GameConfig } from '../game-core/game-config'
@@ -9,6 +10,7 @@ import { earliestDeliveryDay } from '../game-core/delivery-date'
 import { forecastAt, initialProductForecast } from '../game-core/demand-adaptation'
 import { formatMoney, lineTotal, priceWithMarkup } from '../game-core/ledger'
 import type { ActionFeedback } from './action-feedback'
+import DeliveryDaySelect from './delivery-day-select.vue'
 
 type MarkupAction = Extract<Action, { type:'set-markup' }>
 type OrderAction = Extract<Action, { type:'order-products' }>
@@ -19,6 +21,7 @@ const props = defineProps<{
   orderFeedback?:ActionFeedback; orderPending?:boolean;
 }>()
 const visible = defineModel<boolean>({ default:false })
+const emit = defineEmits<{ hide:[] }>()
 const $q = useQuasar()
 const compact = computed(() => $q.screen.lt.sm || $q.screen.height < 600)
 const location = computed(() => props.state.locations?.find(item => item.id === props.locationId))
@@ -26,6 +29,8 @@ const product = computed(() => props.config.retail?.products.find(item => item.i
 const setting = computed(() => location.value?.products?.find(item => item.productId === props.productId))
 const range = computed(() => props.config.retail?.markup ?? { min:0, max:200, initial:30 })
 const currentMarkup = computed(() => setting.value?.currentMarkup ?? range.value.initial)
+const stock = computed(() => setting.value?.lots.reduce((total, lot) => total + lot.quantity, 0) ?? 0)
+const incoming = computed(() => location.value?.orders.filter(order => order.status === 'planned').reduce((total, order) => total + (order.lines?.filter(line => line.productId === props.productId).reduce((sum, line) => sum + line.quantity, 0) ?? 0), 0) ?? 0)
 const draft = ref<number|string|null>('')
 const saving = ref(false)
 const saveFeedback = ref<ActionFeedback>()
@@ -54,7 +59,6 @@ async function editMarkup(value:number|string|null):Promise<void> {
   if (edit === latestEdit) {
     saveFeedback.value = result
     saving.value = false
-    if (result.type === 'success') $q.notify({type:'positive',message:result.message,timeout:2500})
   }
 }
 function retryMarkup():void { void editMarkup(draft.value) }
@@ -71,11 +75,15 @@ watch(() => [visible.value, props.locationId, props.productId] as const, () => {
 }, { immediate:true })
 
 const orderVisible = ref(false)
+const orderHidden = ref(true)
+let orderOpener:HTMLElement | null = null
 const quantity = ref<number|string|null>(1)
 const arrivalDay = ref<number|string|null>(0)
 const orderError = ref('')
 const submitted = ref(false)
-const earliest = computed(() => earliestDeliveryDay(props.state.day, props.state.hour, props.config))
+const earliest = computed(() => {
+  try { return earliestDeliveryDay(props.state.day, props.state.hour, props.config) } catch { return null }
+})
 const orderTotal = computed(() => {
   if (!product.value || quantityRule(quantity.value) !== true) return null
   try { return lineTotal(product.value.basePrice, Number(quantity.value)) } catch { return null }
@@ -85,15 +93,35 @@ function quantityRule(value:unknown):true|string {
   return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= 1) || 'Введите целое количество от 1'
 }
 function dateRule(value:unknown):true|string {
-  return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= earliest.value) || `Ближайшая поставка: день ${earliest.value}`
+  if (earliest.value === null) return 'Нет доступного дня поставки.'
+  return (typeof value === 'number' && Number.isSafeInteger(value) && value >= earliest.value) || `Ближайшая поставка: день ${earliest.value}`
 }
 function openOrder():void {
+  if (props.busy) return
+  const active = document.activeElement
+  orderOpener = active instanceof HTMLElement ? active.closest<HTMLElement>('button, [role="button"]') ?? active : null
+  orderHidden.value = false
   quantity.value = 1
   arrivalDay.value = earliest.value
   orderError.value = ''
   submitted.value = false
   orderVisible.value = true
 }
+async function restoreOrderFocus():Promise<void> {
+  const target = orderOpener
+  if (!target || !visible.value || orderVisible.value || !orderHidden.value || props.busy) return
+  await nextTick()
+  if (target !== orderOpener || !target.isConnected || !visible.value || orderVisible.value || props.busy || target.hasAttribute('disabled')) return
+  const parentDialog = target.closest('.q-dialog')
+  const focusedDialog = document.activeElement instanceof HTMLElement ? document.activeElement.closest('.q-dialog') : null
+  if (focusedDialog && focusedDialog !== parentDialog) return
+  target.scrollIntoView({ block:'nearest', inline:'nearest' })
+  target.focus({ preventScroll:true })
+  orderOpener = null
+}
+function orderDidHide():void { orderHidden.value = true; void restoreOrderFocus() }
+watch(() => props.busy, busy => { if (!busy) void restoreOrderFocus() })
+watch(visible, isVisible => { if (!isVisible) orderVisible.value = false })
 async function submitOrder():Promise<void> {
   if (props.busy || !product.value) return
   orderError.value = ''
@@ -110,46 +138,48 @@ async function submitOrder():Promise<void> {
 </script>
 
 <template>
-  <q-dialog v-model="visible" :maximized="compact" aria-labelledby="product-detail-title">
+  <q-dialog v-model="visible" aria-labelledby="product-detail-title" @hide="emit('hide')">
     <q-card class="hud-dialog product-detail-card column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm col-auto">
-        <h2 id="product-detail-title" tabindex="-1" :data-autofocus="compact || undefined" class="text-h6 q-ma-none col ellipsis">{{ product?.name }} · {{ location?.name }}</h2>
-        <q-btn flat label="Закрыть" color="primary" class="col-auto" padding="12px 16px" v-close-popup />
-      </q-card-section>
-      <q-separator />
+      <DialogHeader title-id="product-detail-title" title-class="ellipsis" :autofocus="compact">{{ product?.name }} · {{ location?.name }}</DialogHeader>
       <q-card-section class="col scroll">
         <p>{{ product?.description }}</p>
-        <q-list separator class="q-mb-md">
+        <q-list bordered separator class="q-mb-md">
           <q-item><q-item-section>Прогноз спроса</q-item-section><q-item-section side>{{ forecast.toFixed(2) }} шт./день</q-item-section></q-item>
           <q-item><q-item-section>Закупочная цена</q-item-section><q-item-section side>{{ money(product?.basePrice ?? 0) }}</q-item-section></q-item>
           <q-item><q-item-section>Действующая продажная цена</q-item-section><q-item-section side>{{ money(priceWithMarkup(product?.basePrice ?? 0, currentMarkup)) }}</q-item-section></q-item>
+          <q-item><q-item-section>В наличии</q-item-section><q-item-section side>{{ stock }}</q-item-section></q-item>
+          <q-item><q-item-section>В поставке</q-item-section><q-item-section side>{{ incoming }}</q-item-section></q-item>
         </q-list>
-        <q-input outlined readonly :model-value="currentMarkup" label="Текущая наценка, %" class="q-mb-md" />
-        <q-input outlined :autofocus="!compact" :model-value="draft" @update:model-value="editMarkup" type="number" :min="range.min" :max="range.max" step="1" label="Будущая наценка, %" :rules="[markupRule]" aria-describedby="product-markup-help product-markup-status" />
-        <p id="product-markup-help" class="text-caption">Сохраняется автоматически и применяется при ближайшем открытии точки.</p>
+        <div class="row q-col-gutter-md">
+          <div class="col-12 col-sm-6"><q-input outlined readonly hide-bottom-space :model-value="currentMarkup" label="Текущая наценка, %" /></div>
+          <div class="col-12 col-sm-6">
+            <q-input outlined hide-bottom-space :autofocus="!compact" :model-value="draft" @update:model-value="editMarkup" type="number" :min="range.min" :max="range.max" step="1" label="Будущая наценка, %" :rules="[markupRule]" aria-describedby="product-markup-status">
+              <template #append><q-btn flat round color="primary" icon="sym_r_history" padding="12px" aria-label="Восстановить текущую наценку" @click="editMarkup(currentMarkup)"><q-tooltip>Восстановить текущую наценку</q-tooltip></q-btn></template>
+            </q-input>
+          </div>
+        </div>
         <div id="product-markup-status" :aria-busy="saving" aria-live="polite">
           <p v-if="saving" class="text-grey-7"><q-spinner size="1em" class="q-mr-sm" />Сохранение наценки…</p>
           <q-banner v-else-if="saveFeedback?.type === 'error'" role="alert" class="bg-red-1 text-negative q-mb-md">{{ saveFeedback.message }}<template #action><q-btn flat color="negative" label="Повторить сохранение" @click="retryMarkup" /></template></q-banner>
         </div>
-        <div class="row q-gutter-sm">
-          <q-btn outline color="primary" label="Восстановить текущую наценку" padding="12px 16px" @click="editMarkup(currentMarkup)" />
-          <q-btn color="primary" :label="`Заказать ${product?.name ?? 'товар'}`" padding="12px 16px" :disable="busy" @click="openOrder" />
+        <div class="row q-mt-md">
+          <q-btn outline color="primary" label="Заказать товар" padding="12px 16px" :disable="busy" @click="openOrder" />
         </div>
       </q-card-section>
     </q-card>
   </q-dialog>
-  <q-dialog v-model="orderVisible" :maximized="compact" :persistent="orderPending" aria-labelledby="single-product-order-title">
+  <q-dialog v-model="orderVisible" :persistent="orderPending" aria-labelledby="single-product-order-title" @hide="orderDidHide">
     <q-card class="hud-dialog product-detail-card column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm col-auto"><h2 id="single-product-order-title" class="text-h6 q-ma-none col ellipsis">Заказ · {{ product?.name }}</h2><q-btn flat color="primary" label="Закрыть" class="col-auto" padding="12px 16px" :disable="orderPending" v-close-popup /></q-card-section>
-      <q-separator />
+      <DialogHeader title-id="single-product-order-title" title-class="ellipsis" :disabled="orderPending">Заказ · {{ product?.name }}</DialogHeader>
       <q-card-section class="col scroll">
         <q-form :aria-busy="orderPending" @submit="submitOrder">
           <q-banner v-if="orderMessage" role="alert" class="bg-red-1 text-negative q-mb-md">{{ orderMessage }}</q-banner>
           <p>Цена за единицу: {{ money(product?.basePrice ?? 0) }}</p>
-          <q-input outlined autofocus v-model="quantity" type="number" min="1" step="1" :label="`Количество: ${product?.name}`" :rules="[quantityRule]" :disable="busy" />
-          <q-input outlined v-model="arrivalDay" type="number" :min="earliest" step="1" label="День прибытия" :rules="[dateRule]" :disable="busy" class="q-mt-md" />
-          <p class="text-subtitle1">Итого: <strong data-testid="single-product-order-total">{{ orderTotal === null ? 'Проверьте количество' : money(orderTotal) }}</strong></p>
-          <q-btn color="primary" type="submit" label="Подтвердить заказ" padding="12px 16px" :loading="orderPending" :disable="busy" />
+          <q-input outlined autofocus hide-bottom-space v-model="quantity" type="number" min="1" step="1" :label="`Количество: ${product?.name}`" :rules="[quantityRule]" :disable="busy" />
+          <DeliveryDaySelect v-model="arrivalDay" :state="state" :config="config" :disable="busy" compact-hint class="q-mt-md" />
+          <q-btn class="q-mt-md" color="primary" type="submit" padding="12px 16px" :loading="orderPending" :disable="busy || dateRule(arrivalDay) !== true">
+            <span>Подтвердить заказ<template v-if="orderTotal !== null"> (<span data-testid="single-product-order-total">{{ money(orderTotal) }}</span>)</template></span>
+          </q-btn>
         </q-form>
       </q-card-section>
     </q-card>

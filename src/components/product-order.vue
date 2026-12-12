@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogHeader from './dialog-header.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useQuasar, type QBanner, type QSelect, type QTable, type QTableColumn } from 'quasar'
 import type { Action } from '../game-core/actions'
@@ -8,22 +9,21 @@ import { available } from '../game-core/game-state'
 import { earliestDeliveryDay } from '../game-core/delivery-date'
 import { formatMoney, lineTotal, moneyCompare, moneySubtract, sumMoney } from '../game-core/ledger'
 import type { ActionFeedback as Feedback } from './action-feedback'
+import DeliveryDaySelect from './delivery-day-select.vue'
 
 const props = defineProps<{ state:GameState; config:GameConfig; busy:boolean; feedback?:Feedback; pending?:boolean }>()
 const emit = defineEmits<{ action:[action:Action, message:string] }>()
 const visible = defineModel<boolean>({ default:false })
 const $q = useQuasar()
-const compact = computed(() => $q.screen.lt.sm || $q.screen.height < 600)
 const productIds = ref<string[]>([])
 const quantities = ref<Record<string, number | string | null>>({})
-const selectedProduct = ref<string | null>(null)
 const productSearch = ref('')
 const productSelect = ref<QSelect | null>(null)
 const table = ref<QTable | null>(null)
 // HUD composition exception: a bounded virtual window keeps the full draft
 // usable inside a short dialog without growing the page/body.
-const tableStyle = computed(() => ({ maxHeight:`${Math.max(160, Math.min(520, $q.screen.height * .5))}px`, overscrollBehavior:'contain' as const }))
-const arrivalDay = ref<number | string | null>(earliestDeliveryDay(props.state.day, props.state.hour, props.config))
+const tableStyle = computed(() => ({ maxHeight:`${Math.max(160, Math.min(520, $q.screen.height * .5))}px` }))
+const arrivalDay = ref<number | string | null>(null)
 const localError = ref('')
 const errorSummary = ref<QBanner | null>(null)
 const submitted = ref(false)
@@ -31,15 +31,18 @@ const feedbackAtOpen = ref<Feedback | undefined>()
 const dialogHidden = ref(true)
 let opener:HTMLElement | null = null
 let committed = false
-const earliest = computed(() => earliestDeliveryDay(props.state.day, props.state.hour, props.config))
+const earliest = computed(() => {
+  try { return earliestDeliveryDay(props.state.day, props.state.hour, props.config) } catch { return null }
+})
 const products = computed(() => props.config.retail?.products ?? [])
 const rows = computed(() => productIds.value.flatMap(id => {
   const product = products.value.find(item => item.id === id)
   return product ? [product] : []
 }))
+const availableProducts = computed(() => products.value.filter(product => !productIds.value.includes(product.id)))
 const productOptions = computed(() => {
   const query = productSearch.value.trim().toLocaleLowerCase('ru-RU')
-  return products.value.filter(product => !productIds.value.includes(product.id) && (!query || `${product.name} ${product.description}`.toLocaleLowerCase('ru-RU').includes(query)))
+  return availableProducts.value.filter(product => !query || `${product.name} ${product.description}`.toLocaleLowerCase('ru-RU').includes(query))
     .map(product => ({ label:product.name, value:product.id }))
 })
 const currentFeedback = computed(() => props.feedback === feedbackAtOpen.value ? undefined : props.feedback)
@@ -56,7 +59,8 @@ function quantityRule(value:unknown):true|string {
   return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= 1) || 'Введите целое количество от 1'
 }
 function dateRule(value:unknown):true|string {
-  return (value !== '' && value !== null && Number.isSafeInteger(Number(value)) && Number(value) >= earliest.value) || `Ближайшая поставка: день ${earliest.value}`
+  if (earliest.value === null) return 'Нет доступного дня поставки.'
+  return (typeof value === 'number' && Number.isSafeInteger(value) && value >= earliest.value) || `Ближайшая поставка: день ${earliest.value}`
 }
 function subtotal(productId:string, unitPrice:number):number | null {
   const quantity = quantities.value[productId]
@@ -75,13 +79,13 @@ const deficit = computed(() => {
   try { return moneySubtract(total.value, available(props.state)) } catch { return null }
 })
 function filterProducts(value:string, update:(callback:() => void) => void):void { update(() => { productSearch.value = value }) }
-async function addProduct():Promise<void> {
-  const id = selectedProduct.value
+async function addProduct(value:unknown):Promise<void> {
+  const id = typeof value === 'string' ? value : null
   if (props.busy || !id || productIds.value.includes(id) || !products.value.some(product => product.id === id)) return
   productIds.value.push(id)
   quantities.value[id] = 1
-  selectedProduct.value = null
   productSearch.value = ''
+  productSelect.value?.updateInputValue('', true)
   localError.value = ''
   await focusQuantity(id)
 }
@@ -108,7 +112,6 @@ async function removeProduct(id:string):Promise<void> {
 function resetDraft():void {
   productIds.value = []
   quantities.value = {}
-  selectedProduct.value = null
   productSearch.value = ''
   arrivalDay.value = earliest.value
   localError.value = ''
@@ -184,32 +187,48 @@ watch([visible, table, () => rows.value.length, () => props.state.location?.id],
 </script>
 
 <template>
-  <q-dialog v-model="visible" :maximized="compact" :persistent="pending" aria-labelledby="product-order-title" @show="labelTable" @hide="didHide">
+  <q-dialog v-model="visible" :persistent="pending" aria-labelledby="product-order-title" @show="labelTable" @hide="didHide">
     <q-card class="hud-dialog column no-wrap">
-      <q-card-section class="row items-center no-wrap q-py-sm col-auto">
-        <h2 id="product-order-title" tabindex="-1" data-autofocus class="text-h6 q-ma-none col ellipsis">Заказ товаров · {{ state.location?.name }}</h2>
-        <q-btn flat label="Закрыть" color="primary" padding="12px 16px" class="col-auto" :disable="pending" v-close-popup />
-      </q-card-section>
-      <q-separator />
+      <DialogHeader title-id="product-order-title" title-class="ellipsis" autofocus :disabled="pending">Заказ товаров · {{ state.location?.name }}</DialogHeader>
       <q-card-section class="col scroll">
         <q-form :aria-busy="pending" @submit="submit">
           <q-banner v-if="error" ref="errorSummary" id="order-products-error" role="alert" tabindex="-1" class="bg-red-1 text-negative q-mb-md">{{ error }}</q-banner>
-          <div class="row items-start q-col-gutter-sm q-mb-md">
-            <q-select ref="productSelect" v-model="selectedProduct" class="col" outlined use-input emit-value map-options :input-debounce="0" :options="productOptions" label="Товар для заказа" :disable="busy" @filter="filterProducts" />
-            <div class="col-auto"><q-btn color="primary" label="Добавить товар" padding="16px" :disable="busy || !selectedProduct" @click="addProduct" /></div>
-          </div>
-          <q-table ref="table" flat bordered virtual-scroll :table-style="tableStyle" :virtual-scroll-item-size="88" :rows="rows" :columns="columns" row-key="id" wrap-cells separator="cell" :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" hide-pagination no-data-label="Добавьте товары в заказ" aria-labelledby="product-order-title">
-            <template #body-cell-name="cell"><q-td :props="cell"><strong>{{ cell.row.name }}</strong><div class="text-caption">{{ cell.row.description }}</div></q-td></template>
+          <q-table class="dialog-data-table" ref="table" flat bordered :virtual-scroll="rows.length > 0" :table-style="tableStyle" :virtual-scroll-item-size="88" :rows="rows" :columns="columns" row-key="id" separator="cell" :pagination="{ rowsPerPage:0 }" :rows-per-page-options="[0]" :hide-bottom="rows.length === 0" hide-pagination no-data-label="Добавьте товары в заказ" aria-labelledby="product-order-title">
+            <template #body-cell-name="cell"><q-td :props="cell"><strong>{{ cell.row.name }}</strong></q-td></template>
             <template #body-cell-basePrice="cell"><q-td :props="cell">{{ money(cell.row.basePrice) }}</q-td></template>
-            <template #body-cell-quantity="cell"><q-td :props="cell"><q-input :for="`order-quantity-${cell.row.id}`" borderless dense v-model="quantities[cell.row.id]" type="number" min="1" step="1" :aria-label="`Количество: ${cell.row.name}`" :rules="[quantityRule]" lazy-rules :disable="busy" :aria-describedby="error ? 'order-products-error' : undefined" @update:model-value="localError = ''" /></q-td></template>
+            <template #body-cell-quantity="cell"><q-td :props="cell" class="vertical-middle"><q-input :for="`order-quantity-${cell.row.id}`" outlined dense hide-bottom-space v-model="quantities[cell.row.id]" type="number" min="1" step="1" :aria-label="`Количество: ${cell.row.name}`" :rules="[quantityRule]" lazy-rules :disable="busy" :aria-describedby="error ? 'order-products-error' : undefined" @update:model-value="localError = ''" /></q-td></template>
             <template #body-cell-subtotal="cell"><q-td :props="cell">{{ subtotal(cell.row.id, cell.row.basePrice) === null ? 'Проверьте количество' : money(subtotal(cell.row.id, cell.row.basePrice)!) }}</q-td></template>
-            <template #body-cell-remove="cell"><q-td :props="cell"><q-btn flat color="negative" icon="delete" :aria-label="`Удалить: ${cell.row.name}`" padding="12px" :disable="busy" @click="removeProduct(cell.row.id)" /></q-td></template>
+            <template #body-cell-remove="cell"><q-td :props="cell" auto-width><q-btn flat color="negative" icon="delete" :aria-label="`Удалить: ${cell.row.name}`" padding="12px" :disable="busy" @click="removeProduct(cell.row.id)" /></q-td></template>
+            <template #bottom-row>
+              <q-tr v-if="availableProducts.length > 0" no-hover :class="{ 'product-order-add-row--separated': rows.length > 0 }"><q-td style="padding:0">
+                <!-- QTable cell padding overrides spacing utilities; reset it
+                     so the standard inner spacing is equal on all four sides. -->
+                <div class="q-pa-md">
+                  <q-select ref="productSelect" :model-value="null" outlined dense use-input emit-value map-options :input-debounce="0" :options="productOptions" label="Товар для заказа" no-option-label="Нет товаров для добавления" :disable="busy" @filter="filterProducts" @update:model-value="addProduct" />
+                </div>
+              </q-td><q-td :colspan="columns.length - 1" /></q-tr>
+            </template>
+            <template #bottom>
+              <div class="full-width row justify-end items-center text-subtitle1">Итого:&nbsp;<strong data-testid="product-order-total">{{ total === null ? 'Проверьте количество' : money(total) }}</strong></div>
+            </template>
+            <template #no-data>
+              <div class="full-width column">
+                <q-separator class="q-mb-sm" />
+                <div class="row justify-end items-center text-subtitle1">Итого:&nbsp;<strong data-testid="product-order-total">{{ money(0) }}</strong></div>
+              </div>
+            </template>
           </q-table>
-          <q-input class="q-mt-md" outlined v-model="arrivalDay" type="number" :min="earliest" step="1" label="День прибытия" :rules="[dateRule]" reactive-rules lazy-rules :disable="busy" :aria-describedby="error ? 'order-products-error' : undefined" />
-          <p class="text-subtitle1">Итого: <strong data-testid="product-order-total">{{ total === null ? 'Проверьте количество' : money(total) }}</strong></p>
-          <q-btn color="primary" type="submit" label="Подтвердить заказ" padding="12px 16px" :loading="pending" :disable="busy || !state.location || !rows.length" />
+          <DeliveryDaySelect v-model="arrivalDay" class="q-mt-md" :state="state" :config="config" :disable="busy" compact-hint :aria-describedby="error ? 'order-products-error' : undefined" />
+          <q-btn class="q-mt-md" color="primary" type="submit" label="Подтвердить заказ" padding="12px 16px" :loading="pending" :disable="busy || !state.location || !rows.length || dateRule(arrivalDay) !== true" />
         </q-form>
       </q-card-section>
     </q-card>
   </q-dialog>
 </template>
+
+<style scoped>
+/* Virtual scrolling puts bottom-row in its own tbody, beyond QTable's row separators. */
+.product-order-add-row--separated > td {
+  border-top-width: 1px;
+}
+</style>
