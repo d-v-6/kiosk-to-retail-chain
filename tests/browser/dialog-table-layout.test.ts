@@ -3,6 +3,7 @@ import { applyAction } from '../../src/game-core/actions'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
 import { newGame } from '../../src/game-core/game-state'
 import { seed, stored } from './audit-helpers'
+import { waitForDialogGeometry } from './dialog-geometry'
 
 const longName = 'Вода с длинным названием для проверки естественной ширины столбца без сжатия и переноса'
 const config:GameConfig = {
@@ -15,6 +16,7 @@ async function scrollableTable(page:Page, table:Locator) {
   const region = table.locator('.q-table__middle')
   const native = region.locator('table')
   await expect(native).toBeVisible()
+  await waitForDialogGeometry(region)
   const geometry = await region.evaluate(element => {
     const table = element.querySelector('table')!
     const dialog = element.closest('.q-dialog__inner')!
@@ -92,6 +94,7 @@ test('short product table fills the dialog while keeping all columns and row act
   await page.getByRole('button', { name:'Товары', exact:true }).click()
   const products = page.getByRole('dialog', { name:'Товары · Точка 1', exact:true })
   const region = products.locator('.dialog-data-table .q-table__middle')
+  await waitForDialogGeometry(region)
   const geometry = await region.evaluate(element => {
     const table = element.querySelector('table')!
     const viewport = element.getBoundingClientRect()

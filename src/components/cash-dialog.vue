@@ -105,15 +105,23 @@ watch(() => props.busy, busy => { if (!busy) void restoreTransferFocus() })
       <q-card-section class="col scroll">
         <template v-if="state.location">
           <section aria-label="Касса">
-            <!-- Content-sized minimums let the Quasar grid wrap whole cards instead of splitting amounts. -->
-            <div class="row q-col-gutter-md">
-              <div class="col-12 col-sm-4" style="min-width:max-content"><q-card flat bordered class="q-pa-sm full-height"><dl class="q-ma-none"><dt id="cash-available-label" class="text-body2 text-grey-7 text-no-wrap">Доступно</dt><dd class="text-body1 text-weight-medium q-ma-none cash-amount text-no-wrap" data-testid="cash-dialog-available" aria-labelledby="cash-available-label">{{ money(available(state)) }}</dd></dl></q-card></div>
-              <div class="col-12 col-sm-4" style="min-width:max-content"><q-card flat bordered class="q-pa-sm full-height"><dl class="q-ma-none"><dt class="text-body2 text-grey-7 text-no-wrap">Всего в кассе</dt><dd class="text-body1 text-weight-medium q-ma-none cash-amount text-no-wrap" data-testid="cash-dialog-total">{{ money(state.location.cash) }}</dd></dl></q-card></div>
-              <div class="col-12 col-sm-4" style="min-width:max-content"><q-card flat bordered class="q-pa-sm full-height"><dl class="q-ma-none"><dt class="text-body2 text-grey-7 text-no-wrap">В резерве</dt><dd class="text-body1 text-weight-medium q-ma-none cash-amount text-no-wrap" data-testid="cash-dialog-reserved">{{ money(state.location.reserved) }}</dd></dl></q-card></div>
-            </div>
+            <q-list dense>
+              <q-item class="q-px-none">
+                <q-item-section id="cash-available-label">Доступно</q-item-section>
+                <q-item-section side class="text-body1 text-grey-10 cash-amount" data-testid="cash-dialog-available" aria-labelledby="cash-available-label">{{ money(available(state)) }}</q-item-section>
+              </q-item>
+              <q-item class="q-px-none">
+                <q-item-section id="cash-reserved-label">Зарезервировано</q-item-section>
+                <q-item-section side class="text-body1 text-grey-10 cash-amount" data-testid="cash-dialog-reserved" aria-labelledby="cash-reserved-label">{{ money(state.location.reserved) }}</q-item-section>
+              </q-item>
+              <q-item class="q-px-none text-weight-bold">
+                <q-item-section id="cash-total-label">Итого</q-item-section>
+                <q-item-section side class="text-body1 text-grey-10 text-weight-bold cash-amount" data-testid="cash-dialog-total" aria-labelledby="cash-total-label">{{ money(state.location.cash) }}</q-item-section>
+              </q-item>
+            </q-list>
             <div class="row q-col-gutter-md q-mt-none">
-              <div class="col" style="min-width:max-content"><q-btn id="cash-deposit" class="full-width" label="Пополнить кассу" outline no-wrap color="primary" padding="12px 8px" :disable="busy" @click="openTransfer('in')" /></div>
-              <div class="col" style="min-width:max-content"><q-btn id="cash-withdraw" class="full-width" label="Забрать себе" outline no-wrap color="primary" padding="12px 8px" :disable="busy" @click="openTransfer('out')" /></div>
+              <div class="col"><q-btn id="cash-deposit" class="full-width full-height" label="Пополнить кассу" outline color="primary" padding="12px 8px" :disable="busy" @click="openTransfer('in')" /></div>
+              <div class="col"><q-btn id="cash-withdraw" class="full-width full-height" label="Забрать себе" outline color="primary" padding="12px 8px" :disable="busy" @click="openTransfer('out')" /></div>
             </div>
             <action-feedback v-if="!transferVisible" id="cash-feedback" :feedback="feedback?.type === 'error' ? feedback : undefined" />
           </section>

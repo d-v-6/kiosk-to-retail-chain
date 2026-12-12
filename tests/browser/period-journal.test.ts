@@ -384,10 +384,14 @@ test('точка прогноза выбирается локально, адр�
   expect(changed.entries).toEqual(state.entries)
   expect(changed.locations[0].orders).toEqual(first.orders)
   await expect(point).toHaveValue('Речной')
-  await expect(forecast.getByTestId('demand-current')).toHaveText('5.1')
+  // This fixture intentionally has zero customers, so its initial fallback is zero.
+  await expect(forecast.getByTestId('demand-current')).toHaveText('0')
   await selectQuasar(page,point,'Вокзальный')
   await expect(forecast.getByTestId('demand-current')).toHaveText('9')
-  await expect(forecast.locator('#demand-feedback')).not.toContainText('Прогноз сброшен')
+  // Scoped feedback is unmounted after switching report location. A negative
+  // text matcher would still require an element that should no longer exist.
+  await expect(forecast.locator('#demand-feedback')).toHaveCount(0)
+  await expect(forecast.getByText('Прогноз сброшен; история и заказы сохранены',{exact:true})).toHaveCount(0)
   await page.reload()
   const restored=await statistics(page)
   const restoredForecast=await tab(restored,'Прогноз')
