@@ -1,7 +1,8 @@
 import { cashDialog } from './hud-helpers'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, normalizeGame, type GameState } from '../../src/game-core/game-state'
 import { seed, stored, tabTo } from './audit-helpers'
 

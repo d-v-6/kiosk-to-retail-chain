@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 
@@ -13,15 +14,21 @@ const config:GameConfig = {
   },
 }
 const epoch = new Date('2026-12-10T09:00:00Z')
-async function setupSimulation(page:Page, options:{ minutes?:number[]; waterStock?:number } = {}) {
+async function setupSimulation(page:Page, options:{ minutes?:number[]; waterStock?:number; demand?:'none'|'mixed'; level?:'kiosk'|'store' } = {}) {
+  const settings:GameConfig = options.demand ? {
+    ...config,retail:{...config.retail!,products:config.retail!.products.map(product => ({
+      ...product,demand:options.demand === 'mixed' && product.id === 'water' ? .5 : 0,
+    }))},
+  } : config
   await page.clock.install({ time:epoch })
   await page.clock.pauseAt(epoch)
-  await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, config)
+  await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, settings)
   await page.goto('/')
   await expect(page.getByTestId('owner')).toHaveText('1000')
-  let state = newGame(config.ownerStart, { initialMinute:539, randomSeed:1 })
-  state = applyAction(state, { type:'open' }, config)
-  state = applyAction(state, { type:'transfer', direction:'in', amount:400 }, config)
+  let state = newGame(settings.ownerStart, { initialMinute:539, randomSeed:1 })
+  state = applyAction(state, { type:'open' }, settings)
+  state = applyAction(state, { type:'transfer', direction:'in', amount:400 }, settings)
+  if(options.level === 'store') state = applyAction(state,{type:'upgrade'},settings)
   const water = state.location!.products!.find(product => product.productId === 'water')!
   water.lots = [{ quantity:options.waterStock ?? 5, price:5 }]
   water.futureMarkup = 0
@@ -30,6 +37,50 @@ async function setupSimulation(page:Page, options:{ minutes?:number[]; waterStoc
   await expect(page.getByTestId('game-clock')).toContainText('08:59')
   return state
 }
+
+function overlaps(a:{x:number;y:number;width:number;height:number},b:{x:number;y:number;width:number;height:number}) {
+  return a.x < b.x+b.width && a.x+a.width > b.x && a.y < b.y+b.height && a.y+a.height > b.y
+}
+async function noticeGeometry(page:Page) {
+  return page.evaluate(() => {
+    const scene = document.querySelector('[data-testid="store-scene"]')!
+    const box = (element:Element) => {
+      const {x,y,width,height} = element.getBoundingClientRect()
+      return {x,y,width,height}
+    }
+    return {
+      scene:box(scene), cards:[...scene.querySelectorAll('[data-testid="scene-notice"]')].map(box),
+      hud:[...scene.querySelectorAll('[data-testid="scene-actions"] button,[data-testid="game-clock"],.svg-scene-point')].map(box).filter(rect => rect.width>0 && rect.height>0),
+    }
+  })
+}
+function assertNoticeGeometry({scene,cards,hud}:Awaited<ReturnType<typeof noticeGeometry>>) {
+  for(const [index,box] of cards.entries()) {
+    expect(box.width).toBeGreaterThan(0)
+    expect(box.height).toBeGreaterThan(0)
+    expect(box.x).toBeGreaterThanOrEqual(scene.x-.5)
+    expect(box.y).toBeGreaterThanOrEqual(scene.y-.5)
+    expect(box.x+box.width).toBeLessThanOrEqual(scene.x+scene.width+.5)
+    expect(box.y+box.height).toBeLessThanOrEqual(scene.y+scene.height+.5)
+    for(const other of cards.slice(index+1)) expect(overlaps(box,other),JSON.stringify({box,other})).toBe(false)
+    for(const control of hud) expect(overlaps(box,control),JSON.stringify({box,control})).toBe(false)
+  }
+}
+async function assertNoticeBounds(page:Page,count:number) {
+  await expect(page.getByTestId('scene-notice')).toHaveCount(count)
+  assertNoticeGeometry(await noticeGeometry(page))
+}
+async function sampleNoticeTransitions(page:Page,milliseconds:number) {
+  // Read actual card and HUD rectangles through compact→mixed insertion,
+  // resize and outgoing-card removal, including the former 220ms animation.
+  for(let elapsed=0;elapsed<milliseconds;) {
+    const step = Math.min(20,milliseconds-elapsed)
+    await page.clock.runFor(step)
+    assertNoticeGeometry(await noticeGeometry(page))
+    elapsed += step
+  }
+}
+
 async function enterWaiting(page:Page, id:string, message:string, lines:string[], caption?:string) {
   const customer = page.locator(`[data-visit-id="${id}"]`)
   const notify = page.getByTestId('scene-notices')
@@ -193,7 +244,9 @@ test('два визита в одну минуту: второй подходи�
   const refused=page.getByTestId('scene-notice').filter({has:page.getByText('Не хватило',{exact:true})})
   await expect(refused.getByText('Вода × 1',{exact:true})).toBeVisible()
   await expect(refused.getByText('Сок × 1',{exact:true})).toBeVisible()
-  await page.clock.runFor(1000)
+  await page.clock.runFor(250)
+  await assertNoticeBounds(page,2)
+  await page.clock.runFor(750)
   await expect(page.locator('[data-visit-id="fixture-visit-0"]')).toHaveAttribute('data-visit-phase','leave')
   await expect(page.locator('[data-visit-id="fixture-visit-1"]')).toHaveAttribute('data-visit-phase','waiting')
   expect(await page.evaluate(() => (window as Window & { __shownVisitIds?:string[] }).__shownVisitIds)).toEqual(['fixture-visit-0','fixture-visit-1'])
@@ -226,4 +279,105 @@ test('пустые полки: неудовлетворённый спрос и 
   await page.reload()
   expect(await stored(page)).toEqual(committed)
   await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+})
+
+
+for(const {level,viewport} of [
+  {level:'kiosk' as const,viewport:{width:1440,height:900}},
+  {level:'store' as const,viewport:{width:320,height:400}},
+]) {
+  test(`три визита: персонажи и mixed-карточки разделены, каждый результат точен ${level}`,async({page}) => {
+    await page.setViewportSize(viewport)
+    await setupSimulation(page,{minutes:[541,541,541],waterStock:1,demand:'mixed',level})
+    await page.clock.fastForward(15000)
+    await expect(page.getByTestId('game-clock')).toContainText('09:00')
+    await page.clock.fastForward(60000)
+    await expect(page.getByTestId('game-clock')).toContainText('09:01')
+    const committed = await stored(page)
+    expect(committed.visitors.map((visit:{result:{outcome:string;amount:number}}) => [visit.result.outcome,visit.result.amount])).toEqual([
+      ['purchase',5],['no-demand',0],['unavailable',0],
+    ])
+    expect(committed.location.cash).toBe(level === 'store' ? 205 : 405)
+    expect(committed.entries.filter((entry:{kind:string}) => entry.kind === 'Продажа')).toHaveLength(1)
+    expect(committed.visitors[1].result).toEqual({outcome:'no-demand',items:[],amount:0,entryIds:[]})
+    expect(committed.visitors[2].result).toMatchObject({outcome:'unavailable',amount:0,entryIds:[],items:[{productId:'water',requested:1,sold:0,unfulfilled:1,amount:0}]})
+
+    // Sample every 20ms from the first result through compact→mixed inserts.
+    // At 2750ms all characters still wait; the short scene may fade the oldest card.
+    await page.clock.runFor(1500)
+    await sampleNoticeTransitions(page,1250)
+    const characters = page.locator('[data-visit-id]')
+    await expect(characters).toHaveCount(3)
+    for(let index=0;index<3;index++) await expect(page.locator(`[data-visit-id="fixture-visit-${index}"]`)).toHaveAttribute('data-visit-phase','waiting')
+    const bodies = page.locator('[data-visit-id] > g')
+    const characterBoxes = await bodies.evaluateAll(elements => elements.map(element => {
+      const {x,y,width,height} = element.getBoundingClientRect()
+      return {x,y,width,height}
+    }))
+    expect(characterBoxes).toHaveLength(3)
+    for(const [index,box] of characterBoxes.entries()) {
+      expect(box.width).toBeGreaterThan(0)
+      for(const other of characterBoxes.slice(index+1)) expect(overlaps(box,other)).toBe(false)
+    }
+    const positions = await bodies.evaluateAll(elements => elements.map(element => element.getAttribute('transform')))
+    const cards = page.getByTestId('scene-notice')
+    const bought = cards.filter({has:page.getByText('Купил',{exact:true})})
+    const empty = cards.filter({has:page.getByText('Ушёл без покупки',{exact:true})})
+    const unavailable = cards.filter({has:page.getByText('Не хватило',{exact:true})})
+    await expect(bought.getByText('Вода × 1',{exact:true})).toBeVisible()
+    await expect(bought.getByText('5 KRD',{exact:true})).toBeVisible()
+    await expect(empty).toHaveAttribute('data-notice-compact','true')
+    await expect(empty.getByText('Ушёл без покупки',{exact:true})).toBeVisible()
+    await expect(unavailable.getByText('Вода × 1',{exact:true})).toBeVisible()
+    await expect(page.locator('[data-notice-layout="mixed"]')).toHaveCount(3)
+    await assertNoticeBounds(page,3)
+    const announcements = page.getByRole('log',{name:'События покупателей',exact:true})
+    await expect(announcements).toContainText('Купил. Вода × 1. 5 KRD')
+    await expect(announcements).toContainText('Ушёл без покупки')
+    await expect(announcements).toContainText('Не хватило. Вода × 1')
+
+    // Continue through the oldest card's removal and the resulting stack resize.
+    await sampleNoticeTransitions(page,1000)
+    await expect(page.locator('[data-visit-id="fixture-visit-0"]')).toHaveAttribute('data-visit-phase','leave')
+    expect(await bodies.evaluateAll(elements => elements.map(element => element.getAttribute('transform')))).toEqual(positions)
+    expect(await stored(page)).toEqual(committed)
+    await page.reload()
+    expect(await stored(page)).toEqual(committed)
+    await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+    await expect(page.getByTestId('scene-notice')).toHaveCount(0)
+  })
+}
+
+test('визит без спроса: compact-карточка над HUD, полный текст без фиктивной продажи и replay',async({page}) => {
+  await page.setViewportSize({width:568,height:320})
+  await setupSimulation(page,{minutes:[541],demand:'none'})
+  await page.clock.fastForward(15000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:00')
+  const before = await stored(page)
+  await page.clock.fastForward(60000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:01')
+  const committed = await stored(page)
+  expect(committed.visitors[0].result).toEqual({outcome:'no-demand',items:[],amount:0,entryIds:[]})
+  expect(committed.location.cash).toBe(400)
+  expect(committed.entries).toEqual(before.entries)
+  expect(committed.location.products).toEqual(before.location.products)
+  await page.clock.runFor(1750)
+  const compact = page.getByTestId('scene-notice')
+  await expect(compact).toHaveCount(1)
+  await expect(compact).toHaveAttribute('data-notice-compact','true')
+  await expect(compact.getByText('Ушёл без покупки',{exact:true})).toBeVisible()
+  await expect(compact.getByText(/KRD/)).toHaveCount(0)
+  await expect(page.locator('[data-notice-layout="compact"]')).toHaveCount(1)
+  await expect(page.getByTestId('scene-sale')).toHaveCount(0)
+  await expect(page.getByRole('log',{name:'События покупателей',exact:true})).toHaveText('Ушёл без покупки')
+  await assertNoticeBounds(page,1)
+  const scene = (await page.getByTestId('store-scene').boundingBox())!, card = (await compact.boundingBox())!
+  expect(card.width).toBe(160)
+  expect(card.y+card.height/2).toBeCloseTo(scene.y+scene.height-76,0)
+  expect(overlaps(card,(await page.getByTestId('game-clock').boundingBox())!)).toBe(false)
+  expect(await stored(page)).toEqual(committed)
+  await page.reload()
+  expect(await stored(page)).toEqual(committed)
+  await expect(page.locator('[data-visit-id]')).toHaveCount(0)
+  await expect(page.getByTestId('scene-notice')).toHaveCount(0)
 })

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { GameService } from '../../src/app/game-service'
 import { applyAction, applyActionCooperatively, type Action } from '../../src/game-core/actions'
-import { preliminaryRetailConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractRetailConfig as preliminaryRetailConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import { testConfig } from './test-config'
 

@@ -1,7 +1,8 @@
 import {openHud} from './hud-helpers'
 import { expect, test } from '@playwright/test'
 import { applyAction, type Action } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { seed } from './audit-helpers'
 

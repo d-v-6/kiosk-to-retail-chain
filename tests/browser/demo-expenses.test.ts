@@ -64,8 +64,8 @@ test('случайные расходы демо видны в журнале и
   expect(rows.map((entry:any) => entry.kind)).toEqual(['Начисление', 'Оплата расхода'])
   const amount = rows[0].amount
   expect(Number.isInteger(amount)).toBe(true)
-  expect(amount).toBeGreaterThanOrEqual(2)
-  expect(amount).toBeLessThanOrEqual(4)
+  expect(amount).toBeGreaterThanOrEqual(33)
+  expect(amount).toBeLessThanOrEqual(37)
   expect(rows[1].amount).toBe(amount)
   expect(rows.map((entry:any) => entry.cashDelta)).toEqual([0, -amount])
   expect(after.location.cash).toBe(400 - amount)

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction, type Action } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 import { cashDialog, closeHud, openAnotherLocation, openInitialLocation, selectQuasar } from './hud-helpers'

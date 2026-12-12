@@ -3,7 +3,7 @@ import {queryJournal} from '../../src/persistence/journal-query'
 import {periodSummary} from '../../src/game-core/period-summary'
 import type {Entry} from '../../src/game-core/game-state'
 import {newGame,validateGameState} from '../../src/game-core/game-state'
-import {demoConfig} from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import {applyAction} from '../../src/game-core/actions'
 const rows:Entry[]=Array.from({length:10000},(_,i)=>({id:String(i),locationId:i%3===0?'b':'a',day:i%4,kind:i%2?'Продажа':'Пополнение',...(i%2?{product:'Чай'}:{}),amount:i%2?20:10,quantity:i%2?1:0,cashDelta:i%2?20:10,stockDelta:i%2?-1:0,detail:i%2?'Себестоимость 5':'Перевод владельца'}))
 it('смешанный журнал: комбинация фильтров порядок страниц и итоги всего результата',()=>{const expected=rows.filter(e=>e.locationId==='a'&&e.day===1&&e.kind==='Продажа');const filter={locationId:'a',search:'  ЧАЙ ',kind:'Продажа',day:1,pageSize:7};for(const page of [1,2,Math.ceil(expected.length/7)]){const result=queryJournal(rows,{...filter,page});expect(result.rows.map(e=>e.id)).toEqual(expected.slice().reverse().slice((page-1)*7,page*7).map(e=>e.id));expect(result.count).toBe(expected.length);expect(result.totals).toEqual({cash:expected.length*20,stock:-expected.length,amount:expected.length*20})}expect(queryJournal(rows,{...filter,search:'не существует'})).toEqual({rows:[],count:0,totals:{cash:0,stock:0,amount:0}})})

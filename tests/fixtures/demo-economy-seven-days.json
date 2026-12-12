@@ -1,0 +1,2144 @@
+{
+  "source": "Frozen candidate A research run; seven ordinary engine closures, no controlled simulate. Policies are recorded actions, not a second replenishment implementation.",
+  "days": 7,
+  "initialTransfer": 1000,
+  "productIds": [
+    "water",
+    "juice",
+    "bread",
+    "milk",
+    "eggs",
+    "rice",
+    "pasta",
+    "tea",
+    "coffee",
+    "sugar",
+    "salt",
+    "cookies",
+    "chocolate",
+    "soap",
+    "tissues"
+  ],
+  "runs": [
+    {
+      "strategy": "default",
+      "seed": 1,
+      "markups": [
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 825,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 5
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 5
+            },
+            {
+              "productId": "eggs",
+              "quantity": 5
+            },
+            {
+              "productId": "rice",
+              "quantity": 5
+            },
+            {
+              "productId": "pasta",
+              "quantity": 5
+            },
+            {
+              "productId": "tea",
+              "quantity": 5
+            },
+            {
+              "productId": "coffee",
+              "quantity": 5
+            },
+            {
+              "productId": "sugar",
+              "quantity": 5
+            },
+            {
+              "productId": "salt",
+              "quantity": 5
+            },
+            {
+              "productId": "cookies",
+              "quantity": 5
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 5
+            },
+            {
+              "productId": "soap",
+              "quantity": 5
+            },
+            {
+              "productId": "tissues",
+              "quantity": 5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 163,
+          "lines": [
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 1
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 2
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 2
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 225,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 3
+            },
+            {
+              "productId": "juice",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 4
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 2
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 2
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 2
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 174,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 1
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 1
+            },
+            {
+              "productId": "eggs",
+              "quantity": 3
+            },
+            {
+              "productId": "pasta",
+              "quantity": 2
+            },
+            {
+              "productId": "tea",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 182,
+          "lines": [
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 1
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 6,
+          "action": "order",
+          "arrivalDay": 7,
+          "amount": 183,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "milk",
+              "quantity": 2
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "pasta",
+              "quantity": 3
+            },
+            {
+              "productId": "cookies",
+              "quantity": 3
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": 83,
+        "cash": 584,
+        "reserved": 183,
+        "unpaid": 0,
+        "inventoryCost": 499,
+        "cumulativeRevenue": 1391
+      }
+    },
+    {
+      "strategy": "default",
+      "seed": 2,
+      "markups": [
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 825,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 5
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 5
+            },
+            {
+              "productId": "eggs",
+              "quantity": 5
+            },
+            {
+              "productId": "rice",
+              "quantity": 5
+            },
+            {
+              "productId": "pasta",
+              "quantity": 5
+            },
+            {
+              "productId": "tea",
+              "quantity": 5
+            },
+            {
+              "productId": "coffee",
+              "quantity": 5
+            },
+            {
+              "productId": "sugar",
+              "quantity": 5
+            },
+            {
+              "productId": "salt",
+              "quantity": 5
+            },
+            {
+              "productId": "cookies",
+              "quantity": 5
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 5
+            },
+            {
+              "productId": "soap",
+              "quantity": 5
+            },
+            {
+              "productId": "tissues",
+              "quantity": 5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 206,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 3
+            },
+            {
+              "productId": "bread",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 2
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 3
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 189,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 1
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 2
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 2
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 307,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 4
+            },
+            {
+              "productId": "eggs",
+              "quantity": 3
+            },
+            {
+              "productId": "rice",
+              "quantity": 3
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 3
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 392,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 2
+            },
+            {
+              "productId": "juice",
+              "quantity": 3
+            },
+            {
+              "productId": "bread",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 2
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 2
+            },
+            {
+              "productId": "tea",
+              "quantity": 3
+            },
+            {
+              "productId": "coffee",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 2
+            },
+            {
+              "productId": "salt",
+              "quantity": 3
+            },
+            {
+              "productId": "cookies",
+              "quantity": 4
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 3
+            },
+            {
+              "productId": "soap",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 5
+            }
+          ]
+        },
+        {
+          "day": 6,
+          "action": "order",
+          "arrivalDay": 7,
+          "amount": 213,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 4
+            },
+            {
+              "productId": "pasta",
+              "quantity": 4
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 3
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": 181.7,
+        "cash": 671.7,
+        "reserved": 213,
+        "unpaid": 0,
+        "inventoryCost": 510,
+        "cumulativeRevenue": 1831.7
+      }
+    },
+    {
+      "strategy": "thoughtful",
+      "seed": 1,
+      "markups": [
+        19,
+        45,
+        19,
+        26,
+        30,
+        26,
+        28,
+        57,
+        78,
+        22,
+        35,
+        62,
+        55,
+        74,
+        78
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 797,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 13
+            },
+            {
+              "productId": "juice",
+              "quantity": 7
+            },
+            {
+              "productId": "bread",
+              "quantity": 11
+            },
+            {
+              "productId": "milk",
+              "quantity": 9
+            },
+            {
+              "productId": "eggs",
+              "quantity": 5
+            },
+            {
+              "productId": "rice",
+              "quantity": 4
+            },
+            {
+              "productId": "pasta",
+              "quantity": 5
+            },
+            {
+              "productId": "tea",
+              "quantity": 3
+            },
+            {
+              "productId": "coffee",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 4
+            },
+            {
+              "productId": "salt",
+              "quantity": 3
+            },
+            {
+              "productId": "cookies",
+              "quantity": 6
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 5
+            },
+            {
+              "productId": "soap",
+              "quantity": 3
+            },
+            {
+              "productId": "tissues",
+              "quantity": 5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 193,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 3
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 5
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 203,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 7
+            },
+            {
+              "productId": "bread",
+              "quantity": 1
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 2
+            },
+            {
+              "productId": "pasta",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 3
+            },
+            {
+              "productId": "tissues",
+              "quantity": 2
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 127,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 4
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 271,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4
+            },
+            {
+              "productId": "juice",
+              "quantity": 4
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 3
+            },
+            {
+              "productId": "tea",
+              "quantity": 2
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 4
+            }
+          ]
+        },
+        {
+          "day": 6,
+          "action": "order",
+          "arrivalDay": 7,
+          "amount": 126,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 3
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 4
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": 198.99,
+        "cash": 732.99,
+        "reserved": 126,
+        "unpaid": 0,
+        "inventoryCost": 466,
+        "cumulativeRevenue": 1566.99
+      }
+    },
+    {
+      "strategy": "thoughtful",
+      "seed": 2,
+      "markups": [
+        19,
+        45,
+        19,
+        26,
+        30,
+        26,
+        28,
+        57,
+        78,
+        22,
+        35,
+        62,
+        55,
+        74,
+        78
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 797,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 13
+            },
+            {
+              "productId": "juice",
+              "quantity": 7
+            },
+            {
+              "productId": "bread",
+              "quantity": 11
+            },
+            {
+              "productId": "milk",
+              "quantity": 9
+            },
+            {
+              "productId": "eggs",
+              "quantity": 5
+            },
+            {
+              "productId": "rice",
+              "quantity": 4
+            },
+            {
+              "productId": "pasta",
+              "quantity": 5
+            },
+            {
+              "productId": "tea",
+              "quantity": 3
+            },
+            {
+              "productId": "coffee",
+              "quantity": 2
+            },
+            {
+              "productId": "sugar",
+              "quantity": 4
+            },
+            {
+              "productId": "salt",
+              "quantity": 3
+            },
+            {
+              "productId": "cookies",
+              "quantity": 6
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 5
+            },
+            {
+              "productId": "soap",
+              "quantity": 3
+            },
+            {
+              "productId": "tissues",
+              "quantity": 5
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 256,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 4
+            },
+            {
+              "productId": "bread",
+              "quantity": 4
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 3
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 167,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 3
+            },
+            {
+              "productId": "juice",
+              "quantity": 3
+            },
+            {
+              "productId": "bread",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 5
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 294,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 7
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 3
+            },
+            {
+              "productId": "tea",
+              "quantity": 2
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 2
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 272,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 6
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 5
+            },
+            {
+              "productId": "milk",
+              "quantity": 5
+            },
+            {
+              "productId": "eggs",
+              "quantity": 3
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 6,
+          "action": "order",
+          "arrivalDay": 7,
+          "amount": 159,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 2
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 3
+            },
+            {
+              "productId": "milk",
+              "quantity": 2
+            },
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 3
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 2
+            },
+            {
+              "productId": "tissues",
+              "quantity": 2
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": 287.53,
+        "cash": 877.53,
+        "reserved": 159,
+        "unpaid": 0,
+        "inventoryCost": 410,
+        "cumulativeRevenue": 1908.53
+      }
+    },
+    {
+      "strategy": "high-prices",
+      "seed": 1,
+      "markups": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 60,
+          "lines": [
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -244,
+        "cash": 696,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 60,
+        "cumulativeRevenue": 0
+      }
+    },
+    {
+      "strategy": "high-prices",
+      "seed": 2,
+      "markups": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 60,
+          "lines": [
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 3
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 7,
+          "lines": [
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 14,
+          "lines": [
+            {
+              "productId": "soap",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 7,
+          "lines": [
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -191.5,
+        "cash": 755.5,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 53,
+        "cumulativeRevenue": 87.5
+      }
+    },
+    {
+      "strategy": "bad-assortment",
+      "seed": 1,
+      "markups": [
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 850,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 10
+            },
+            {
+              "productId": "rice",
+              "quantity": 10
+            },
+            {
+              "productId": "tea",
+              "quantity": 10
+            },
+            {
+              "productId": "coffee",
+              "quantity": 10
+            },
+            {
+              "productId": "soap",
+              "quantity": 10
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 16,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 85,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 85,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 85,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -115.9,
+        "cash": 170.1,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 714,
+        "cumulativeRevenue": 529.1
+      }
+    },
+    {
+      "strategy": "bad-assortment",
+      "seed": 2,
+      "markups": [
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30,
+        30
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 850,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 10
+            },
+            {
+              "productId": "rice",
+              "quantity": 10
+            },
+            {
+              "productId": "tea",
+              "quantity": 10
+            },
+            {
+              "productId": "coffee",
+              "quantity": 10
+            },
+            {
+              "productId": "soap",
+              "quantity": 10
+            }
+          ]
+        },
+        {
+          "day": 3,
+          "action": "order",
+          "arrivalDay": 4,
+          "amount": 85,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "tea",
+              "quantity": 1
+            },
+            {
+              "productId": "coffee",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 4,
+          "action": "order",
+          "arrivalDay": 5,
+          "amount": 170,
+          "lines": [
+            {
+              "productId": "eggs",
+              "quantity": 2
+            },
+            {
+              "productId": "rice",
+              "quantity": 2
+            },
+            {
+              "productId": "tea",
+              "quantity": 2
+            },
+            {
+              "productId": "coffee",
+              "quantity": 2
+            },
+            {
+              "productId": "soap",
+              "quantity": 2
+            }
+          ]
+        },
+        {
+          "day": 5,
+          "action": "order",
+          "arrivalDay": 6,
+          "amount": 12,
+          "lines": [
+            {
+              "productId": "rice",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -107.2,
+        "cash": 221.8,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 671,
+        "cumulativeRevenue": 579.8
+      }
+    },
+    {
+      "strategy": "early-upgrade",
+      "seed": 1,
+      "markups": [
+        19,
+        45,
+        19,
+        26,
+        30,
+        26,
+        28,
+        57,
+        78,
+        22,
+        35,
+        62,
+        55,
+        74,
+        78
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "upgrade",
+          "cost": 400
+        },
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 197,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 4
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 73,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 2
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 1
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -585.52,
+        "cash": 14.48,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 0,
+        "cumulativeRevenue": 370.48
+      }
+    },
+    {
+      "strategy": "early-upgrade",
+      "seed": 2,
+      "markups": [
+        19,
+        45,
+        19,
+        26,
+        30,
+        26,
+        28,
+        57,
+        78,
+        22,
+        35,
+        62,
+        55,
+        74,
+        78
+      ],
+      "decisions": [
+        {
+          "day": 0,
+          "action": "upgrade",
+          "cost": 400
+        },
+        {
+          "day": 0,
+          "action": "order",
+          "arrivalDay": 1,
+          "amount": 197,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 2
+            },
+            {
+              "productId": "bread",
+              "quantity": 4
+            },
+            {
+              "productId": "milk",
+              "quantity": 3
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "rice",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "sugar",
+              "quantity": 1
+            },
+            {
+              "productId": "salt",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 2
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "soap",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "day": 2,
+          "action": "order",
+          "arrivalDay": 3,
+          "amount": 108,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 3
+            },
+            {
+              "productId": "juice",
+              "quantity": 1
+            },
+            {
+              "productId": "bread",
+              "quantity": 2
+            },
+            {
+              "productId": "milk",
+              "quantity": 2
+            },
+            {
+              "productId": "eggs",
+              "quantity": 1
+            },
+            {
+              "productId": "pasta",
+              "quantity": 1
+            },
+            {
+              "productId": "cookies",
+              "quantity": 1
+            },
+            {
+              "productId": "chocolate",
+              "quantity": 1
+            },
+            {
+              "productId": "tissues",
+              "quantity": 1
+            }
+          ]
+        }
+      ],
+      "expectedD7": {
+        "cumulativeProfit": -589.11,
+        "cash": 10.89,
+        "reserved": 0,
+        "unpaid": 0,
+        "inventoryCost": 0,
+        "cumulativeRevenue": 417.89
+      }
+    }
+  ]
+}

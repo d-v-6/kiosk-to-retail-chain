@@ -3,7 +3,7 @@ import {chromium,expect,test} from '@playwright/test'
 import {setup,seed,stored} from './audit-helpers'
 import {applyAction} from '../../src/game-core/actions'
 import {newGame} from '../../src/game-core/game-state'
-import {demoConfig} from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 
  test('настоящий browser zoom 200% через Chromium tabs API сохраняет торговый путь',async({},testInfo)=>{
  const extension=new URL('../fixtures/zoom-extension/',import.meta.url).pathname

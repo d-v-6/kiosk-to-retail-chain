@@ -1,6 +1,7 @@
 import { chromium, expect, test, type Page, type Locator } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 
