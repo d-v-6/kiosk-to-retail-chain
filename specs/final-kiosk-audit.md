@@ -1,5 +1,51 @@
 # Финальный аудит «От ларька до торговой сети»
 
+## Продолжение приёмки: acceptance-final2
+
+**Актуальный результат: полный gate пройден.** Typecheck и production build — PASS; Vitest — 43 файла, 593/593; полный Playwright — 194/194; отдельный debug — 6/6; целевые zoom/keyboard/HUD — 18/18. Независимые UI/accessibility проверки прошли на четырёх размерах. Красные final3 и промежуточные прогоны ниже сохранены как история и не описывают текущее состояние.
+
+- База продолжения: `2d9996c102dadad7f081869ef2d2ae13b8a668f0` в той же выделенной копии и ветке `audit/final-kiosk`.
+- Коммит проверенной реализации продолжения: **`9c4efb9c50c13bd8a1afc4763a9f33572626dda2`**, непосредственный parent — база `2d9996c102dadad7f081869ef2d2ae13b8a668f0`. Соответствие дерева прогонам сохранено в evidence `/tmp/kiosk-acceptance-final2-before.json` / `after.json`: diff SHA-256 в обоих — `62bb2c9d0e5bd689033690427c8630983cdd304335dfcc62852bbfd911c67280`; неизменный untracked helper `tests/browser/dialog-geometry.ts` — `1629b553f914eaa8d6f5f7e9042047d0242b51c3f5a2b75caf87e60f5a46c502`.
+- Проверенная и восстановленная обычная production: SHA-256 index asset `37bf348242711abb78584de122aec10d286cb387e59198977de154ca77fa542d`. Независимые UI/accessibility проверяющие подтвердили именно эту сборку.
+
+### Изменения продолжения
+
+В `src/components/cash-dialog.vue` касса приведена к утверждённому порядку: обычные строки **Доступно → Зарезервировано → Итого**, итог жирный и последний; используются штатные QList/QItem. Две кнопки перевода сохраняют равную ширину и высоту на узком экране, текст может переноситься. Расчёты, резерв, перевод, транзакции и сохранение не изменялись.
+
+Имена точек — пользовательские данные. Browser helpers теперь находят кассу по её `aria-labelledby="cash-dialog-title"` и региону «Касса», отдельно проверяя accessible name выбранной точки; выбор в QSelect привязан к нужному listbox/ARIA позиции и стабильному ID, а не к захардкоженному имени «Точка 1»/«Касса». Новая проверка `tests/browser/cash-hud.test.ts`, «касса относится к выбранной точке с пользовательским именем: перевод, отказ и reload не меняют другую точку», сверяет деньги и сохранение обеих точек. Сценарии товаров, zoom и клавиатуры используют разные пользовательские имена; названия диалогов/таблиц проверяются также после switch и reload. При одинаковых именах выбор по ID не допускает неоднозначного сопоставления.
+
+Остальные browser-правки устраняют конкретные ошибочные ожидания: ожидание завершения QDialog transition и стабильных geometry frames (`tests/browser/dialog-geometry.ts`); реальный QSelect portal/virtual lifecycle и keyboard focus; включение скрытой колонки журнала перед чтением evidence; сценарий прогноза с корректной fixture; исчезновение adder при исчерпанном каталоге и восстановление после удаления; различение amount и cashDelta; точный scope aria-live; актуальная подпись открытия; фактическое расписание фаз двух визитов; responsive rail по доступной высоте. Проверки действий, сумм, отказов, focus/reload и page overflow сохранены. Для screenshot preparation закрывается реальный popup через Escape, ожидается отсутствие transient Notify/tooltip; игра и сохранение не подменяются ради изображения.
+
+Дмитрий подтвердил существующую дугу солнца/луны по игровому времени. В FR-003 и соответствующих UI-контракте, карте, research/quickstart обновлено только устаревшее описание «примерно над магазином»; реализация сцены не менялась. Дмитрий также явно исключил **переименование уже открытой точки** из scope: эта функция не добавлялась и не имитировалась. Проверены именование при открытии, switch, cash и reload.
+
+### Визуальные эталоны
+
+Anti UI Slop Reviewer `/root/visual_acceptance` индивидуально просмотрел все шесть actual PNG в `/tmp/kiosk-acceptance-visual-target-artifacts`, подтвердил конкретные изменения HUD/scene/solar относительно старых эталонов. Только после этого обновлены ровно шесть файлов: `trade-1440-darwin.png`, `trade-390-darwin.png`, `retail-hud-1440x900-darwin.png`, `retail-hud-390x844-darwin.png`, `retail-hud-320x400-darwin.png`, `retail-hud-568x320-darwin.png`. Независимый reviewer повторно просмотрел все шесть. Отдельный строгий повтор — 6/6 PASS (`/tmp/kiosk-acceptance-visual-reviewed.log`); оба screenshot assertions в `tests/browser/visual-regression.test.ts` сохранили **`maxDiffPixels: 0`**. Финальный полный прогон ниже также выполнялся без обновления эталонов.
+
+### Финальные команды и evidence
+
+Все команды — штатные проектные scripts без изменения host/port/workers/config. Chromium webServer использует `pnpm run serve --port 4173`, `http://127.0.0.1:4173`; пользовательские вкладки/сохранения не использовались как fixture.
+
+| Команда | Результат | Лог |
+|---|---|---|
+| `pnpm run typecheck` | PASS | `/tmp/kiosk-acceptance-final2-typecheck.log` |
+| `pnpm run build` | PASS, обычная SPA | `/tmp/kiosk-acceptance-final2-build.log` |
+| `pnpm test` | 43 файла, 593/593 PASS | `/tmp/kiosk-acceptance-final2-vitest.log` |
+| `pnpm run test:browser` | 194/194 PASS, 3.8 min; без update-snapshots | `/tmp/kiosk-acceptance-final2-playwright.log`, `/tmp/kiosk-acceptance-final2-playwright-artifacts` |
+| `pnpm run build --debug` | PASS | `/tmp/kiosk-acceptance-final2-debug-build.log` |
+| `RETAIL_DEBUG_BUILD=1 pnpm run test:browser tests/browser/debug-tools.test.ts` | 6/6 PASS | `/tmp/kiosk-acceptance-final2-debug.log`, `/tmp/kiosk-acceptance-final2-debug-artifacts` |
+| `pnpm run build` после debug | PASS, восстановлена обычная production | `/tmp/kiosk-acceptance-final2-production-restore.log` |
+| `pnpm run test:browser tests/browser/browser-zoom.test.ts tests/browser/keyboard-controls.test.ts tests/browser/hud-layout.test.ts` | 18/18 PASS, 1.3 min | `/tmp/kiosk-acceptance-final2-targeted.log` |
+| `pnpm run test:browser tests/browser/visual-regression.test.ts` | 6/6 PASS, strict maxDiffPixels 0 | `/tmp/kiosk-acceptance-visual-reviewed.log` |
+
+UI/UX и accessibility независимо подтвердили production SHA `37bf348…` на **1440×900, 390×500, 568×320, 320×400**: именованные точки, касса с правильным порядком/итогом, переводы и отказ записи с draft/alert, keyboard/видимый focus/caret, Escape/refocus, внутренние длинные диалоги, отсутствие page overflow, reload. UI evidence — `/tmp/kiosk-ui-final-results.json`. Физического телефона, системной экранной клавиатуры и настоящего screen reader не было; эмуляция не выдаётся за эти проверки.
+
+Успешный gate относится к проверенному scope и сборке. Прежние ограничения диапазона Node, Context7 quota и P3 huge-day/performance ниже не устранялись этими UI/test исправлениями и сохраняются как остаточные риски. Реализация зафиксирована локально в `9c4efb9c50c13bd8a1afc4763a9f33572626dda2`; перед отдельной фиксацией этого отчёта Git показывал только изменение отчёта. Отчёт фиксируется отдельным последующим локальным коммитом. Push/merge не выполняются.
+
+---
+
+## История первого этапа аудита (final3; заменена результатом продолжения выше)
+
 Дата: 12 декабря 2026. **Итоговый gate final3 не пройден:** типизация, production, 593 Vitest и отдельный debug прошли; полный Playwright — 142 PASS / 51 FAIL. Независимые visual/accessibility проверки final3 прошли в четырёх viewport; результаты привязаны к коммиту реализации `465f23c340e3d0d4e2dd4513b3c4267f3775ea3b`. Успешная приёмка не заявляется.
 
 ## Область и воспроизводимость
