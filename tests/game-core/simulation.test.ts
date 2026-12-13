@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyAction } from '../../src/game-core/actions'
-import { preliminaryRetailConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractRetailConfig as preliminaryRetailConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState, type Location, type ProductDefinition } from '../../src/game-core/game-state'
 import { purchaseProbability } from '../../src/game-core/demand'
 import { targetPopularity, updatePopularity } from '../../src/game-core/popularity'

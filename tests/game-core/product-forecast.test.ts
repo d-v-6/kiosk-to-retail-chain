@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyAction } from '../../src/game-core/actions'
 import { checkAutoOrder, productOrderForecast } from '../../src/game-core/auto-replenishment'
 import { forecastEvidence } from '../../src/game-core/forecast-evidence'
-import { demoConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 
 function prepared() {

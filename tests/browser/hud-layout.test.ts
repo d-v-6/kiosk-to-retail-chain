@@ -1,8 +1,11 @@
+import { showJournalEvidence } from './statistics-helpers'
+import { cashDialog } from './hud-helpers'
 import {openInitialLocation} from './hud-helpers'
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { setup, stored, seed, tabTo } from './audit-helpers'
 import { closeHud, openHud, visibleFocus, type HudArea } from './hud-helpers'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { applyAction } from '../../src/game-core/actions'
 import { newGame } from '../../src/game-core/game-state'
 
@@ -22,6 +25,8 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
     await noPageOverflow(page)
     await openInitialLocation(page)
     await expect(page.getByRole('combobox',{name:'Выбранная точка',exact:true,includeHidden:true})).toHaveValue(/Ларёк/)
+    await expect(page.getByTestId('store-scene').getByRole('combobox',{name:'Выбранная точка',exact:true})).toHaveCount(1)
+    await expect(page.getByTestId('store-scene').getByTestId('game-clock')).toHaveCount(1)
     expect((await page.getByTestId('store-scene').boundingBox())!.height).toBeGreaterThan(viewport.height * 0.3)
     for (const button of await page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button').all()) {
       const box = (await button.boundingBox())!
@@ -47,7 +52,7 @@ for (const viewport of [{width:1440,height:900},{width:390,height:844},{width:39
       }
       await noPageOverflow(page)
       await closeHud(page)
-      await expect(area==='Настройки'?page.getByRole('button',{name:/^Сводка точки /}):page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})).toBeFocused()
+      await expect(page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area==='Настройки'?'Касса':area,exact:true})).toBeFocused()
       await noPageOverflow(page)
     }
     expect(await stored(page)).toEqual(snapshot)
@@ -87,8 +92,13 @@ test('journal keyboard scrolling keeps its dialog open and reaches both ends', a
   state.entries = Array.from({length:80},(_,index)=>({id:`${String(index+1).padStart(12,'0')}-0`,day:0,locationId:'location-1',kind:'Пополнение',quantity:0,amount:1,cashDelta:1,stockDelta:0,detail:`Перевод ${index}`}))
   await seed(page,state)
   await openHud(page,'Журнал',true)
+  await showJournalEvidence(page)
   const journal = page.getByTestId('operation-journal')
   const window = journal.locator('.evidence-table .q-table__middle')
+  // The columns popup restores focus asynchronously. Finish that keyboard
+  // interaction before moving focus to the scroll window for Home/End.
+  await expect(page.locator('.q-menu')).toHaveCount(0)
+  await expect(journal.getByRole('combobox',{name:'Колонки журнала',exact:true})).toBeFocused()
   await expect(journal.getByTestId('filtered-totals')).toContainText('Операций: 80')
   for(let cycle=0;cycle<4;cycle++){
     await window.focus()
@@ -189,7 +199,15 @@ async function expectRefinedActions(page:Page,layout?:'column'|'row') {
   await noPageOverflow(page)
 }
 
-for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:600,height:600},{width:568,height:320},{width:320,height:400}]) {
+// The rail adapts to the available scene height. A 400px portrait viewport
+// still fits its column; the short landscape case needs the compact row.
+for(const viewport of [
+  {width:1440,height:900,layout:'column'},
+  {width:390,height:844,layout:'column'},
+  {width:600,height:600,layout:'column'},
+  {width:568,height:320,layout:'row'},
+  {width:320,height:400,layout:'column'},
+] as const) {
   test(`refined HUD: icon actions adapt without losing keyboard access ${viewport.width}×${viewport.height}`,async({page})=>{
     await page.setViewportSize(viewport)
     const state=await refinementScene(page)
@@ -200,7 +218,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:600
     expect(menuBox.width).toBeGreaterThanOrEqual(44)
     expect(menuBox.height).toBeGreaterThanOrEqual(44)
     expect(menuBox.x+menuBox.width).toBeLessThanOrEqual(account.x+.5)
-    await expectRefinedActions(page,viewport.height<=400?'row':'column')
+    await expectRefinedActions(page,viewport.layout)
     const products=page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button',{name:'Товары',exact:true})
     await tabTo(page,products)
     await visibleFocus(products)
@@ -240,7 +258,7 @@ test('refined HUD: actual Chromium zoom 200% keeps icon actions and visible focu
     await expectRefinedActions(page)
     const opener=page.getByRole('navigation',{name:'Действия магазина'}).getByRole('button',{name:'Касса',exact:true})
     await tabTo(page,opener);await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog',{name:'Касса · Центр',exact:true})).toBeVisible()
+    await expect(cashDialog(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await visibleFocus(opener)

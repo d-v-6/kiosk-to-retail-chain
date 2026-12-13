@@ -59,6 +59,8 @@ const openingPosition = computed(() => {
 function money(value:number):string { return `${formatMoney(value)} ${props.config.retail?.currency ?? 'KRD'}` }
 
 const visibleCustomers = ref<CustomerPresentation[]>([])
+const customerPositions=new Map<string,number>()
+let nextCustomerPosition=0
 let reducedMotion=false
 let motionQuery:MediaQueryList|undefined
 function updateMotion(){reducedMotion=motionQuery?.matches??false}
@@ -66,15 +68,27 @@ onMounted(()=>{motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)')
 // Every saved result has its own lifecycle. The launch interval affects only
 // presentation, never the game's clock, random generator, ledger or visit order.
 const customerQueue=new CustomerPresentationQueue(
-  customers=>{visibleCustomers.value=customers},
+  customers=>{
+    const active=new Set(customers.map(customer=>customer.id))
+    for(const id of customerPositions.keys())if(!active.has(id))customerPositions.delete(id)
+    for(const customer of customers)if(!customerPositions.has(customer.id)){
+      customerPositions.set(customer.id,customer.visit?[0,-64,64][nextCustomerPosition++%3]!:0)
+    }
+    if(!customers.length)nextCustomerPosition=0
+    visibleCustomers.value=customers
+  },
   visit=>emit('visit-result',visit),
   ()=>props.config.scenePresentation?.customerStartIntervalMs??500,
   ()=>reducedMotion,
 )
 function clearCustomer() {customerQueue.clear()}
 watch(() => props.paused, paused => customerQueue.setPaused(paused), {immediate:true,flush:'sync'})
+// Exception: three sidewalk positions separate the three overlapping waiting
+// phases at the existing 500 ms launch interval. Each position stays attached
+// to its visitor throughout approach/wait/leave; no queue timing is changed.
+function customerPosition(customer:CustomerPresentation):number {return customerPositions.get(customer.id)??0}
 function customerOffset(customer:CustomerPresentation):string {
-  const anchor=descriptor.value.scene==='store'?395:337
+  const anchor=(descriptor.value.scene==='store'?395:337)+customerPosition(customer)
   return `${customer.side==='left'?camera.value.left-anchor-40:camera.value.right-anchor+40}px`
 }
 // Non-immediate immutable snapshots are the event boundary. Merely loading or
@@ -110,7 +124,7 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
       </g>
       <g data-scene-layer="transaction" clip-path="url(#svg-scene-foreground)">
         <g v-for="customer in visibleCustomers" :key="customer.id" :data-testid="customer.purchased ? 'scene-sale' : 'scene-visitor'" :data-sale-id="customer.purchased ? customer.visit?.result.entryIds[0]??customer.id : undefined" :data-visit-id="customer.visit?.id" :data-visit-phase="customer.visit ? customer.phase : undefined" :data-visit-side="customer.visit ? customer.side : undefined" :class="customer.visit ? ['scene-customer',`scene-customer-${customer.phase}`] : 'scene-sale'" :style="{ '--customer-offset':customerOffset(customer) }">
-          <scene-customer :level="descriptor.scene" :purchased="customer.purchased && (!customer.visit || customer.phase!=='approach')" />
+          <g :transform="`translate(${customerPosition(customer)} 0)`"><scene-customer :level="descriptor.scene" :purchased="customer.purchased && (!customer.visit || customer.phase!=='approach')" /></g>
         </g>
       </g>
     </svg>
@@ -123,6 +137,7 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
         <q-btn id="cash-hud-launcher" class="svg-scene-cash bg-white" outline color="primary" no-caps :dense="compactActions" :disable="busy" aria-label="Касса" aria-describedby="cash-scene-name cash-scene-amount" aria-haspopup="dialog" data-testid="cash-scene-launcher" @click="emit('cash')">
           <q-icon class="q-ml-sm" name="sym_r_payments" aria-hidden="true" />
           <span class="scene-action-copy column items-end no-wrap q-mr-sm"><span id="cash-scene-name" class="text-caption ellipsis full-width">{{ state.location.name ?? descriptor.name }}</span><strong id="cash-scene-amount" data-testid="cash-scene-available">{{ money(available(state)) }}</strong></span>
+          <q-tooltip>Касса</q-tooltip>
         </q-btn>
         <slot name="actions" :compact="compactActions" />
       </nav>

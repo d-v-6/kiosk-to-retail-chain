@@ -25,7 +25,7 @@ describe('committed visit notification content',()=>{
 
   it('does not claim the no-demand visitor wanted the zero-quantity goods',()=>{
     const result:VisitResult={outcome:'no-demand',amount:0,entryIds:[],items:[{productId:'water',name:'Вода',requested:0,sold:0,unfulfilled:0,unitPrice:5,amount:0}]}
-    expect(visitNoticeContent(result,money)).toMatchObject({message:'Ушёл без покупки',lines:[]})
+    expect(visitNoticeContent(result,money)).toMatchObject({message:'Ушёл без покупки',lines:[],compact:true})
     expect(visitNoticeContent(result,money).caption).toBeUndefined()
   })
 })

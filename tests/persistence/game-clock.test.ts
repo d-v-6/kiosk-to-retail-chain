@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameService } from '../../src/app/game-service'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import type { GameState } from '../../src/game-core/game-state'
 import type { GameRepository } from '../../src/persistence/game-repository'
 

@@ -1,0 +1,1884 @@
+{
+  "schemaVersion": 1,
+  "quantileConvention": "Empirical upper rank floor(n*p), capped at n-1; median is upper middle for even n.",
+  "dayConvention": "day=0 is first completed close; D7 is daily[6].",
+  "rngCoupling": "Paired initial engine seeds, not full common random numbers; strategy decisions consume different RNG draws.",
+  "limitations": [
+    "No human-player enjoyment test.",
+    "Price ladder, relative incidence and sensitivity are explicit design assumptions; simulation verifies their consequences, not empirical market estimates.",
+    "Baseline older payback field crossed current capex before later upgrades; baseline total investment payback is unavailable in this compact artifact. Recompute from daily raw rows if needed.",
+    "Analytical queue timing assumes normal per-minute commits at default speed; browser overlap/readability/notification checks remain required.",
+    "All standard matrix policies transfer remaining owner funds into cash. Existing fixed UI400 is unsafe without a later top-up; first-deposit guidance requires a deliberate UI change.",
+    "Early-upgrade policy retains three expense days. Independent one-day-floor stress is needed to distinguish policy conservatism from engine constraints."
+  ],
+  "baseline": {
+    "config": {
+      "dayPhase": {
+        "boundaries": {
+          "morning": 360,
+          "day": 600,
+          "evening": 1080,
+          "night": 1320
+        }
+      },
+      "timeScaleStepMinutes": 30,
+      "scenePresentation": {
+        "customerStartIntervalMs": 500
+      },
+      "retail": {
+        "currency": "KRD",
+        "minorUnitsPerKrd": 1,
+        "products": [
+          {
+            "id": "water",
+            "name": "Вода",
+            "description": "Питьевая вода",
+            "basePrice": 5,
+            "demand": 0.6,
+            "priceSensitivity": 0.5
+          },
+          {
+            "id": "juice",
+            "name": "Сок",
+            "description": "Фруктовый сок",
+            "basePrice": 8,
+            "demand": 0.4,
+            "priceSensitivity": 1
+          }
+        ],
+        "markup": {
+          "min": 0,
+          "max": 200,
+          "initial": 30
+        },
+        "time": {
+          "initialMinute": 510,
+          "dayRealSecondsPerHour": 900,
+          "nightRealSecondsPerHour": 225,
+          "startMinute": 540,
+          "endMinute": 1080
+        },
+        "customersPerDay": {
+          "kiosk": 10,
+          "store": 20
+        },
+        "visitorVariation": 0.2,
+        "maxUnitsPerProduct": 1,
+        "popularity": {
+          "initial": 100,
+          "min": 20,
+          "max": 150,
+          "referenceMarkup": 30,
+          "adjustmentRate": 0.1,
+          "influence": 1
+        },
+        "randomSeed": 1
+      },
+      "ownerStart": 1000,
+      "openingCost": 100,
+      "upgradeCost": 200,
+      "purchasePrice": 5,
+      "salePrice": 20,
+      "cutoffHour": 18,
+      "minimumDeliveryDays": 1,
+      "arrivalHour": 9,
+      "tradeStart": 9,
+      "tradeEnd": 18,
+      "startingDemand": 5,
+      "storeCustomerMultiplier": 2,
+      "expenses": {
+        "kiosk": [
+          {
+            "name": "Содержание ларька",
+            "description": "Ежедневные расходы точки",
+            "periodDays": 1,
+            "min": 2,
+            "max": 4
+          }
+        ],
+        "store": [
+          {
+            "name": "Содержание магазина",
+            "description": "Ежедневные расходы магазина",
+            "periodDays": 1,
+            "min": 4,
+            "max": 6
+          }
+        ]
+      }
+    },
+    "configHash": "b9fff3e8a30a43f885d0b452231f4e31dfa9dbfa10ca41156653783ccbe41090",
+    "rawFileSha256": "d79cc898e3fd3f137896d4f2e1891c99f2a8260468538f2302870b87a4f4b96b",
+    "rawBytes": 18977093,
+    "days": 90,
+    "seeds": 32,
+    "runs": 224,
+    "accountingIdentityResidualMax": 0,
+    "byStrategy": [
+      {
+        "strategy": "default",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 754,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 14.2,
+            "profitMedian": 18.5,
+            "profitP90": 29.4,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 816.6,
+            "inventoryCostMedian": 48,
+            "visitsMedian": 10,
+            "conversionMedian": 0.555556,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 51.6,
+            "profitMedian": 65.7,
+            "profitP90": 78.9,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 863.9,
+            "inventoryCostMedian": 48,
+            "visitsMedian": 10,
+            "conversionMedian": 0.6,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 127.1,
+            "profitMedian": 143.9,
+            "profitP90": 156.3,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 937.3,
+            "inventoryCostMedian": 56,
+            "visitsMedian": 10,
+            "conversionMedian": 0.555556,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 282,
+            "profitMedian": 314,
+            "profitP90": 335.3,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1112.1,
+            "inventoryCostMedian": 56,
+            "visitsMedian": 10,
+            "conversionMedian": 0.6,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 586,
+            "profitMedian": 632.8,
+            "profitP90": 657.1,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1429.3,
+            "inventoryCostMedian": 48,
+            "visitsMedian": 10,
+            "conversionMedian": 0.636364,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 909.9,
+            "profitMedian": 946.7,
+            "profitP90": 1013,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1744.3,
+            "inventoryCostMedian": 55,
+            "visitsMedian": 10,
+            "conversionMedian": 0.583333,
+            "unitFillMedian": 1
+          }
+        ],
+        "minAvailableP10": 753,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 585,
+          "dailyGapP95MedianSeconds": 2115,
+          "dailyMaxGapP95Seconds": 3465,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "thoughtful",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 773,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 20.98,
+            "profitMedian": 33,
+            "profitP90": 47.2,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 857.88,
+            "inventoryCostMedian": 44,
+            "visitsMedian": 10,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 70.96,
+            "profitMedian": 100.52,
+            "profitP90": 116.54,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 933.52,
+            "inventoryCostMedian": 41,
+            "visitsMedian": 8,
+            "conversionMedian": 0.6,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 164.3,
+            "profitMedian": 206.7,
+            "profitP90": 221.36,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1038.64,
+            "inventoryCostMedian": 41,
+            "visitsMedian": 8,
+            "conversionMedian": 0.555556,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 356.38,
+            "profitMedian": 398,
+            "profitP90": 441.46,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1238.06,
+            "inventoryCostMedian": 34,
+            "visitsMedian": 8,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 708.06,
+            "profitMedian": 762.94,
+            "profitP90": 811.92,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1600.46,
+            "inventoryCostMedian": 36,
+            "visitsMedian": 8,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 1058.34,
+            "profitMedian": 1110.18,
+            "profitP90": 1190.26,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1948.18,
+            "inventoryCostMedian": 39,
+            "visitsMedian": 8,
+            "conversionMedian": 0.555556,
+            "unitFillMedian": 1
+          }
+        ],
+        "minAvailableP10": 772,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 750,
+          "dailyGapP95MedianSeconds": 2490,
+          "dailyMaxGapP95Seconds": 4050,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "high-prices",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 872,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -4.5,
+            "profitMedian": 12.5,
+            "profitP90": 26.5,
+            "positiveProfitRuns": 27,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 891,
+            "inventoryCostMedian": 15,
+            "visitsMedian": 9,
+            "conversionMedian": 0.125,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 4.5,
+            "profitMedian": 31.5,
+            "profitP90": 48.5,
+            "positiveProfitRuns": 29,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 916.5,
+            "inventoryCostMedian": 10,
+            "visitsMedian": 6,
+            "conversionMedian": 0.166667,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 20.5,
+            "profitMedian": 47,
+            "profitP90": 75.5,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 932,
+            "inventoryCostMedian": 10,
+            "visitsMedian": 4,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 12.5,
+            "profitMedian": 47,
+            "profitP90": 77,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 937,
+            "inventoryCostMedian": 5,
+            "visitsMedian": 2,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": -14,
+            "profitMedian": 17.5,
+            "profitP90": 57.5,
+            "positiveProfitRuns": 25,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 907.5,
+            "inventoryCostMedian": 10,
+            "visitsMedian": 2,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": -53.5,
+            "profitMedian": -12,
+            "profitP90": 30,
+            "positiveProfitRuns": 12,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 881,
+            "inventoryCostMedian": 10,
+            "visitsMedian": 2,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          }
+        ],
+        "minAvailableP10": 836.5,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 2055,
+          "dailyGapP95MedianSeconds": 4455,
+          "dailyMaxGapP95Seconds": 6900,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "bad-assortment",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 577,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -0.4,
+            "profitMedian": 5.4,
+            "profitP90": 14.6,
+            "positiveProfitRuns": 28,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 605.6,
+            "inventoryCostMedian": 272,
+            "visitsMedian": 10,
+            "conversionMedian": 0.3,
+            "unitFillMedian": 0.4
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 8.8,
+            "profitMedian": 21.6,
+            "profitP90": 34.6,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 622.6,
+            "inventoryCostMedian": 280,
+            "visitsMedian": 10,
+            "conversionMedian": 0.272727,
+            "unitFillMedian": 0.333333
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 36.2,
+            "profitMedian": 48.2,
+            "profitP90": 61.2,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 643.4,
+            "inventoryCostMedian": 280,
+            "visitsMedian": 10,
+            "conversionMedian": 0.222222,
+            "unitFillMedian": 0.333333
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 82.6,
+            "profitMedian": 107.6,
+            "profitP90": 128,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 706,
+            "inventoryCostMedian": 280,
+            "visitsMedian": 10,
+            "conversionMedian": 0.2,
+            "unitFillMedian": 0.3
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 187.2,
+            "profitMedian": 217.4,
+            "profitP90": 238.2,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 815.8,
+            "inventoryCostMedian": 272,
+            "visitsMedian": 10,
+            "conversionMedian": 0.272727,
+            "unitFillMedian": 0.375
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 292.6,
+            "profitMedian": 323,
+            "profitP90": 372.2,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 929.2,
+            "inventoryCostMedian": 272,
+            "visitsMedian": 10,
+            "conversionMedian": 0.272727,
+            "unitFillMedian": 0.363636
+          }
+        ],
+        "minAvailableP10": 576,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 585,
+          "dailyGapP95MedianSeconds": 2115,
+          "dailyMaxGapP95Seconds": 3465,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "random-buying",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 813,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 1,
+            "profitMedian": 7,
+            "profitP90": 20.5,
+            "positiveProfitRuns": 29,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 847,
+            "inventoryCostMedian": 35,
+            "visitsMedian": 10,
+            "conversionMedian": 0.4,
+            "unitFillMedian": 0.5
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 12.6,
+            "profitMedian": 22.2,
+            "profitP90": 64.6,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 867,
+            "inventoryCostMedian": 35,
+            "visitsMedian": 10,
+            "conversionMedian": 0.454545,
+            "unitFillMedian": 0.625
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 35,
+            "profitMedian": 56,
+            "profitP90": 143,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 892,
+            "inventoryCostMedian": 40,
+            "visitsMedian": 10,
+            "conversionMedian": 0.454545,
+            "unitFillMedian": 0.6
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 76.5,
+            "profitMedian": 128,
+            "profitP90": 297.9,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 966.5,
+            "inventoryCostMedian": 40,
+            "visitsMedian": 10,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 0.714286
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 152.5,
+            "profitMedian": 255.6,
+            "profitP90": 619,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1102.5,
+            "inventoryCostMedian": 30,
+            "visitsMedian": 10,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 0.666667
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 221,
+            "profitMedian": 388.8,
+            "profitP90": 917.8,
+            "positiveProfitRuns": 31,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1240.5,
+            "inventoryCostMedian": 35,
+            "visitsMedian": 10,
+            "conversionMedian": 0.444444,
+            "unitFillMedian": 0.571429
+          }
+        ],
+        "minAvailableP10": 666,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 585,
+          "dailyGapP95MedianSeconds": 2115,
+          "dailyMaxGapP95Seconds": 3465,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "early-upgrade",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 480,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 18,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 49.08,
+            "profitMedian": 67.88,
+            "profitP90": 92.62,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 649.58,
+            "inventoryCostMedian": 63,
+            "visitsMedian": 19,
+            "conversionMedian": 0.555556,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 171.12,
+            "profitMedian": 198.44,
+            "profitP90": 225.54,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 777.24,
+            "inventoryCostMedian": 49,
+            "visitsMedian": 17,
+            "conversionMedian": 0.529412,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 359.4,
+            "profitMedian": 402.8,
+            "profitP90": 431.9,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 982.78,
+            "inventoryCostMedian": 53,
+            "visitsMedian": 16,
+            "conversionMedian": 0.533333,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 776.38,
+            "profitMedian": 820.48,
+            "profitP90": 892.46,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1424.2,
+            "inventoryCostMedian": 43,
+            "visitsMedian": 16,
+            "conversionMedian": 0.583333,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 1515.6,
+            "profitMedian": 1596.12,
+            "profitP90": 1655.54,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2179.26,
+            "inventoryCostMedian": 57,
+            "visitsMedian": 15,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 2267.78,
+            "profitMedian": 2370.44,
+            "profitP90": 2423.56,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2956.78,
+            "inventoryCostMedian": 60,
+            "visitsMedian": 15,
+            "conversionMedian": 0.533333,
+            "unitFillMedian": 1
+          }
+        ],
+        "minAvailableP10": 479,
+        "upgradedRuns": 32,
+        "upgradeDayMedian": 0,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 375,
+          "dailyGapP95MedianSeconds": 1605,
+          "dailyMaxGapP95Seconds": 2580,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      },
+      {
+        "strategy": "prudent-upgrade",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -4,
+            "profitMedian": -3,
+            "profitP90": -2,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 773,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 9,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 20.98,
+            "profitMedian": 33,
+            "profitP90": 47.2,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 857.88,
+            "inventoryCostMedian": 44,
+            "visitsMedian": 10,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 70.96,
+            "profitMedian": 100.52,
+            "profitP90": 116.54,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 933.52,
+            "inventoryCostMedian": 41,
+            "visitsMedian": 8,
+            "conversionMedian": 0.6,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 271.76,
+            "profitMedian": 304.04,
+            "profitP90": 322.72,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 891.56,
+            "inventoryCostMedian": 59,
+            "visitsMedian": 15,
+            "conversionMedian": 0.6,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 649.46,
+            "profitMedian": 723.7,
+            "profitP90": 783.36,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1321.84,
+            "inventoryCostMedian": 55,
+            "visitsMedian": 14,
+            "conversionMedian": 0.5,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 1415.58,
+            "profitMedian": 1492.06,
+            "profitP90": 1571.6,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2094.76,
+            "inventoryCostMedian": 39,
+            "visitsMedian": 16,
+            "conversionMedian": 0.588235,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 2177.62,
+            "profitMedian": 2280,
+            "profitP90": 2343.44,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2875.22,
+            "inventoryCostMedian": 52,
+            "visitsMedian": 15,
+            "conversionMedian": 0.588235,
+            "unitFillMedian": 1
+          }
+        ],
+        "minAvailableP10": 584.96,
+        "upgradedRuns": 32,
+        "upgradeDayMedian": 7,
+        "totalInvestmentPaybackAvailable": false,
+        "totalInvestmentPaybackDayMedian": null,
+        "paybackCensoredRuns": null,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 390,
+          "dailyGapP95MedianSeconds": 1650,
+          "dailyMaxGapP95Seconds": 2730,
+          "queueWaitP95MedianSeconds": null,
+          "queueWaitMaxSeconds": null,
+          "maxConcurrentPresentations": null
+        }
+      }
+    ]
+  },
+  "selected": {
+    "config": {
+      "dayPhase": {
+        "boundaries": {
+          "morning": 360,
+          "day": 600,
+          "evening": 1080,
+          "night": 1320
+        }
+      },
+      "timeScaleStepMinutes": 30,
+      "scenePresentation": {
+        "customerStartIntervalMs": 500
+      },
+      "retail": {
+        "currency": "KRD",
+        "minorUnitsPerKrd": 1,
+        "products": [
+          {
+            "id": "water",
+            "name": "Вода",
+            "description": "Базовая повседневная покупка; покупатели легко сравнивают цену",
+            "basePrice": 5,
+            "demand": 0.0108,
+            "priceSensitivity": 1.8
+          },
+          {
+            "id": "juice",
+            "name": "Сок",
+            "description": "Необязательный напиток, замена воде; средняя чувствительность",
+            "basePrice": 8,
+            "demand": 0.0054,
+            "priceSensitivity": 0.9
+          },
+          {
+            "id": "bread",
+            "name": "Хлеб",
+            "description": "Частая покупка с хорошо знакомой ценой",
+            "basePrice": 6,
+            "demand": 0.009,
+            "priceSensitivity": 2
+          },
+          {
+            "id": "milk",
+            "name": "Молоко",
+            "description": "Частая покупка; высока чувствительность к цене",
+            "basePrice": 9,
+            "demand": 0.0078,
+            "priceSensitivity": 1.6
+          },
+          {
+            "id": "eggs",
+            "name": "Яйца",
+            "description": "Более дорогая упаковка базового продукта",
+            "basePrice": 16,
+            "demand": 0.00396,
+            "priceSensitivity": 1.5
+          },
+          {
+            "id": "rice",
+            "name": "Рис",
+            "description": "Запасаемый продукт, редкая покупка с сравнением цены",
+            "basePrice": 12,
+            "demand": 0.0024,
+            "priceSensitivity": 1.7
+          },
+          {
+            "id": "pasta",
+            "name": "Макароны",
+            "description": "Недорогой запасаемый продукт",
+            "basePrice": 9,
+            "demand": 0.00336,
+            "priceSensitivity": 1.5
+          },
+          {
+            "id": "tea",
+            "name": "Чай",
+            "description": "Упаковка на несколько дней; реже, дороже, умеренно эластично",
+            "basePrice": 18,
+            "demand": 0.00156,
+            "priceSensitivity": 0.8
+          },
+          {
+            "id": "coffee",
+            "name": "Кофе",
+            "description": "Дорогая редкая упаковка, предпочтения бренда снижают эластичность",
+            "basePrice": 25,
+            "demand": 0.00108,
+            "priceSensitivity": 0.6
+          },
+          {
+            "id": "sugar",
+            "name": "Сахар",
+            "description": "Ценовой ориентир среди базовых продуктов",
+            "basePrice": 10,
+            "demand": 0.0024,
+            "priceSensitivity": 1.9
+          },
+          {
+            "id": "salt",
+            "name": "Соль",
+            "description": "Дешёвая редкая покупка; малая абсолютная разница цены",
+            "basePrice": 3,
+            "demand": 0.00144,
+            "priceSensitivity": 0.7
+          },
+          {
+            "id": "cookies",
+            "name": "Печенье",
+            "description": "Небольшая необязательная покупка к чаю",
+            "basePrice": 11,
+            "demand": 0.0048,
+            "priceSensitivity": 0.7
+          },
+          {
+            "id": "chocolate",
+            "name": "Шоколад",
+            "description": "Импульсная покупка, широкий выбор замен",
+            "basePrice": 12,
+            "demand": 0.00336,
+            "priceSensitivity": 0.8
+          },
+          {
+            "id": "soap",
+            "name": "Мыло",
+            "description": "Редкая бытовая покупка, удобство важнее небольшой разницы цены",
+            "basePrice": 14,
+            "demand": 0.00204,
+            "priceSensitivity": 0.6
+          },
+          {
+            "id": "tissues",
+            "name": "Салфетки",
+            "description": "Небольшая бытовая покупка с умеренной чувствительностью",
+            "basePrice": 7,
+            "demand": 0.00384,
+            "priceSensitivity": 0.5
+          }
+        ],
+        "markup": {
+          "min": 0,
+          "max": 200,
+          "initial": 30
+        },
+        "time": {
+          "initialMinute": 510,
+          "dayRealSecondsPerHour": 900,
+          "nightRealSecondsPerHour": 225,
+          "startMinute": 540,
+          "endMinute": 1080
+        },
+        "customersPerDay": {
+          "kiosk": 650,
+          "store": 2000
+        },
+        "visitorVariation": 0.12,
+        "maxUnitsPerProduct": 1,
+        "popularity": {
+          "initial": 100,
+          "min": 20,
+          "max": 150,
+          "referenceMarkup": 30,
+          "adjustmentRate": 0.1,
+          "influence": 1
+        },
+        "randomSeed": 1
+      },
+      "ownerStart": 1100,
+      "openingCost": 100,
+      "upgradeCost": 400,
+      "purchasePrice": 5,
+      "salePrice": 20,
+      "cutoffHour": 18,
+      "minimumDeliveryDays": 1,
+      "arrivalHour": 9,
+      "tradeStart": 9,
+      "tradeEnd": 18,
+      "startingDemand": 5,
+      "storeCustomerMultiplier": 2,
+      "expenses": {
+        "kiosk": [
+          {
+            "name": "Содержание ларька",
+            "description": "Аренда, электричество и ежедневное обслуживание",
+            "periodDays": 1,
+            "min": 33,
+            "max": 37
+          }
+        ],
+        "store": [
+          {
+            "name": "Содержание магазина",
+            "description": "Аренда большей площади, электричество и персонал",
+            "periodDays": 1,
+            "min": 105,
+            "max": 115
+          }
+        ]
+      }
+    },
+    "configHash": "2710809868bc18a0483b5fe68a65fe2435eadbc8411f031b8820b007d48bb7d3",
+    "rawFileSha256": "6939fe64114d1a82efd358d81ffca21c0b7dafd766ea44892fcff8c7c042d73c",
+    "rawBytes": 46553728,
+    "days": 90,
+    "seeds": 32,
+    "runs": 224,
+    "accountingIdentityResidualMax": 0,
+    "byStrategy": [
+      {
+        "strategy": "default",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 140,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -3.8,
+            "profitMedian": 23.8,
+            "profitP90": 44.7,
+            "positiveProfitRuns": 27,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 410.2,
+            "inventoryCostMedian": 407,
+            "visitsMedian": 674,
+            "conversionMedian": 0.028481,
+            "unitFillMedian": 0.78125
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 83,
+            "profitMedian": 129.6,
+            "profitP90": 174.7,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 438.3,
+            "inventoryCostMedian": 430,
+            "visitsMedian": 669,
+            "conversionMedian": 0.033537,
+            "unitFillMedian": 0.904762
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 269.6,
+            "profitMedian": 325.3,
+            "profitP90": 366,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 536.5,
+            "inventoryCostMedian": 549,
+            "visitsMedian": 656,
+            "conversionMedian": 0.031674,
+            "unitFillMedian": 0.916667
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 724.8,
+            "profitMedian": 802.1,
+            "profitP90": 884.1,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1019.7,
+            "inventoryCostMedian": 555,
+            "visitsMedian": 640,
+            "conversionMedian": 0.033816,
+            "unitFillMedian": 0.909091
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 1522.2,
+            "profitMedian": 1646.8,
+            "profitP90": 1794.6,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1866.5,
+            "inventoryCostMedian": 583,
+            "visitsMedian": 644,
+            "conversionMedian": 0.033333,
+            "unitFillMedian": 0.95
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 2358.4,
+            "profitMedian": 2530.9,
+            "profitP90": 2694.8,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2775.1,
+            "inventoryCostMedian": 539,
+            "visitsMedian": 655,
+            "conversionMedian": 0.033479,
+            "unitFillMedian": 0.92
+          }
+        ],
+        "minAvailableP10": 107.2,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 6,
+        "paybackCensoredRuns": 0,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 45,
+          "dailyMaxGapP95Seconds": 120,
+          "queueWaitP95MedianSeconds": 1,
+          "queueWaitMaxSeconds": 4.5,
+          "maxConcurrentPresentations": 9
+        }
+      },
+      {
+        "strategy": "thoughtful",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 168,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 28.22,
+            "profitMedian": 65.83,
+            "profitP90": 91.36,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 471.62,
+            "inventoryCostMedian": 384,
+            "visitsMedian": 638,
+            "conversionMedian": 0.035276,
+            "unitFillMedian": 0.96
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 174.19,
+            "profitMedian": 228.13,
+            "profitP90": 282.11,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 637.28,
+            "inventoryCostMedian": 410,
+            "visitsMedian": 657,
+            "conversionMedian": 0.035032,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 467.59,
+            "profitMedian": 534.4,
+            "profitP90": 601.29,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 962.4,
+            "inventoryCostMedian": 366,
+            "visitsMedian": 623,
+            "conversionMedian": 0.038206,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 1057.81,
+            "profitMedian": 1251.72,
+            "profitP90": 1360.8,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1654.7,
+            "inventoryCostMedian": 370,
+            "visitsMedian": 614,
+            "conversionMedian": 0.035959,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 2308.81,
+            "profitMedian": 2453.68,
+            "profitP90": 2625.21,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 2908.24,
+            "inventoryCostMedian": 384,
+            "visitsMedian": 587,
+            "conversionMedian": 0.035775,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 3452.44,
+            "profitMedian": 3769.59,
+            "profitP90": 4000.19,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 4165.52,
+            "inventoryCostMedian": 366,
+            "visitsMedian": 610,
+            "conversionMedian": 0.035461,
+            "unitFillMedian": 0.961538
+          }
+        ],
+        "minAvailableP10": 166,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 4,
+        "paybackCensoredRuns": 0,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 45,
+          "dailyMaxGapP95Seconds": 120,
+          "queueWaitP95MedianSeconds": 1,
+          "queueWaitMaxSeconds": 4,
+          "maxConcurrentPresentations": 9
+        }
+      },
+      {
+        "strategy": "high-prices",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 905,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -103,
+            "profitMedian": -87,
+            "profitP90": -57,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 857,
+            "inventoryCostMedian": 53,
+            "visitsMedian": 555,
+            "conversionMedian": 0.001821,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": -229.5,
+            "profitMedian": -191.5,
+            "profitP90": -153,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 755.5,
+            "inventoryCostMedian": 53,
+            "visitsMedian": 390,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": -456.5,
+            "profitMedian": -394.5,
+            "profitP90": -371.5,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 553.5,
+            "inventoryCostMedian": 53,
+            "visitsMedian": 264,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": -951,
+            "profitMedian": -919,
+            "profitP90": -846.5,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 2,
+            "availableMedian": 32.5,
+            "inventoryCostMedian": 46,
+            "visitsMedian": 154,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": -1977,
+            "profitMedian": -1925.5,
+            "profitP90": -1856,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 15,
+            "inventoryCostMedian": 25,
+            "visitsMedian": 128,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": -3016.5,
+            "profitMedian": -2952.5,
+            "profitP90": -2890.5,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 22,
+            "inventoryCostMedian": 14,
+            "visitsMedian": 130,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          }
+        ],
+        "minAvailableP10": 2,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 90,
+        "paybackCensoredRuns": 32,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 45,
+          "dailyGapP95MedianSeconds": 180,
+          "dailyMaxGapP95Seconds": 465,
+          "queueWaitP95MedianSeconds": 0.5,
+          "queueWaitMaxSeconds": 3.5,
+          "maxConcurrentPresentations": 8
+        }
+      },
+      {
+        "strategy": "bad-assortment",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 115,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -74.2,
+            "profitMedian": -59.3,
+            "profitP90": -38.1,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 218.9,
+            "inventoryCostMedian": 707,
+            "visitsMedian": 674,
+            "conversionMedian": 0.006993,
+            "unitFillMedian": 0.190476
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": -136.7,
+            "profitMedian": -105,
+            "profitP90": -77.9,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 213.4,
+            "inventoryCostMedian": 613,
+            "visitsMedian": 669,
+            "conversionMedian": 0.007849,
+            "unitFillMedian": 0.192308
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": -234.4,
+            "profitMedian": -207.5,
+            "profitP90": -152.6,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 196.1,
+            "inventoryCostMedian": 523,
+            "visitsMedian": 656,
+            "conversionMedian": 0.006359,
+            "unitFillMedian": 0.166667
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": -501.2,
+            "profitMedian": -439.4,
+            "profitP90": -359.3,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 181.6,
+            "inventoryCostMedian": 343,
+            "visitsMedian": 640,
+            "conversionMedian": 0.005051,
+            "unitFillMedian": 0.136364
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": -1412.9,
+            "profitMedian": -1232.4,
+            "profitP90": -1086.6,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 30,
+            "availableMedian": 18.3,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 644,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": -2468.9,
+            "profitMedian": -2278.4,
+            "profitP90": -2124.6,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 18.2,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 655,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          }
+        ],
+        "minAvailableP10": 2,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 90,
+        "paybackCensoredRuns": 32,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 45,
+          "dailyMaxGapP95Seconds": 120,
+          "queueWaitP95MedianSeconds": 1,
+          "queueWaitMaxSeconds": 4.5,
+          "maxConcurrentPresentations": 9
+        }
+      },
+      {
+        "strategy": "random-buying",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 452,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -70.5,
+            "profitMedian": -39.3,
+            "profitP90": -15.5,
+            "positiveProfitRuns": 1,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 534.3,
+            "inventoryCostMedian": 303,
+            "visitsMedian": 674,
+            "conversionMedian": 0.015152,
+            "unitFillMedian": 0.384615
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": -112,
+            "profitMedian": -61.2,
+            "profitP90": 7.9,
+            "positiveProfitRuns": 4,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 574.3,
+            "inventoryCostMedian": 294,
+            "visitsMedian": 669,
+            "conversionMedian": 0.017241,
+            "unitFillMedian": 0.458333
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": -233.5,
+            "profitMedian": -101.9,
+            "profitP90": 11.6,
+            "positiveProfitRuns": 4,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 506.6,
+            "inventoryCostMedian": 277,
+            "visitsMedian": 656,
+            "conversionMedian": 0.014599,
+            "unitFillMedian": 0.45
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": -425.5,
+            "profitMedian": -200,
+            "profitP90": 0.8,
+            "positiveProfitRuns": 4,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 425.4,
+            "inventoryCostMedian": 304,
+            "visitsMedian": 640,
+            "conversionMedian": 0.017673,
+            "unitFillMedian": 0.423077
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": -1001.1,
+            "profitMedian": -374,
+            "profitP90": 14.5,
+            "positiveProfitRuns": 5,
+            "unpaidDebtRuns": 4,
+            "availableMedian": 229.4,
+            "inventoryCostMedian": 254,
+            "visitsMedian": 644,
+            "conversionMedian": 0.01257,
+            "unitFillMedian": 0.421053
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": -2058.1,
+            "profitMedian": -760.9,
+            "profitP90": 28.2,
+            "positiveProfitRuns": 5,
+            "unpaidDebtRuns": 13,
+            "availableMedian": 153.1,
+            "inventoryCostMedian": 75,
+            "visitsMedian": 655,
+            "conversionMedian": 0.008696,
+            "unitFillMedian": 0.324324
+          }
+        ],
+        "minAvailableP10": 9.3,
+        "upgradedRuns": 0,
+        "upgradeDayMedian": null,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 90,
+        "paybackCensoredRuns": 30,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 45,
+          "dailyMaxGapP95Seconds": 120,
+          "queueWaitP95MedianSeconds": 1,
+          "queueWaitMaxSeconds": 4.5,
+          "maxConcurrentPresentations": 9
+        }
+      },
+      {
+        "strategy": "early-upgrade",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -36,
+            "profitMedian": -34,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 369,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1876,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": -187.72,
+            "profitMedian": -179.72,
+            "profitP90": -175.72,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 310.28,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1966,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": -590.11,
+            "profitMedian": -579.11,
+            "profitP90": -570.11,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 1,
+            "availableMedian": 20.89,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1995,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": -1361.11,
+            "profitMedian": -1350.97,
+            "profitP90": -1331.11,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 20.89,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1883,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": -3118.11,
+            "profitMedian": -3110.11,
+            "profitP90": -3085.11,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 20.89,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1869,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": -6440.18,
+            "profitMedian": -6403.97,
+            "profitP90": -6382.11,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 20.89,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1923,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": -9737.11,
+            "profitMedian": -9704.11,
+            "profitP90": -9677.11,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 32,
+            "availableMedian": 20.89,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 1906,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          }
+        ],
+        "minAvailableP10": 9.89,
+        "upgradedRuns": 32,
+        "upgradeDayMedian": 0,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 90,
+        "paybackCensoredRuns": 32,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 15,
+          "dailyMaxGapP95Seconds": 45,
+          "queueWaitP95MedianSeconds": 2.5,
+          "queueWaitMaxSeconds": 8.5,
+          "maxConcurrentPresentations": 9
+        }
+      },
+      {
+        "strategy": "prudent-upgrade",
+        "runs": 32,
+        "snapshots": [
+          {
+            "elapsedCompletedDays": 1,
+            "profitP10": -37,
+            "profitMedian": -35,
+            "profitP90": -33,
+            "positiveProfitRuns": 0,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 168,
+            "inventoryCostMedian": 0,
+            "visitsMedian": 610,
+            "conversionMedian": 0,
+            "unitFillMedian": 0
+          },
+          {
+            "elapsedCompletedDays": 3,
+            "profitP10": 28.22,
+            "profitMedian": 65.83,
+            "profitP90": 91.36,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 471.62,
+            "inventoryCostMedian": 384,
+            "visitsMedian": 638,
+            "conversionMedian": 0.035276,
+            "unitFillMedian": 0.96
+          },
+          {
+            "elapsedCompletedDays": 7,
+            "profitP10": 174.19,
+            "profitMedian": 228.13,
+            "profitP90": 282.11,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 637.28,
+            "inventoryCostMedian": 410,
+            "visitsMedian": 657,
+            "conversionMedian": 0.035032,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 14,
+            "profitP10": 467.59,
+            "profitMedian": 534.4,
+            "profitP90": 601.29,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 962.4,
+            "inventoryCostMedian": 366,
+            "visitsMedian": 623,
+            "conversionMedian": 0.038206,
+            "unitFillMedian": 1
+          },
+          {
+            "elapsedCompletedDays": 30,
+            "profitP10": 1057.81,
+            "profitMedian": 1399.03,
+            "profitP90": 1784.29,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 1140.96,
+            "inventoryCostMedian": 373,
+            "visitsMedian": 1785,
+            "conversionMedian": 0.035149,
+            "unitFillMedian": 0.964706
+          },
+          {
+            "elapsedCompletedDays": 60,
+            "profitP10": 4846.02,
+            "profitMedian": 5310.06,
+            "profitP90": 5754.27,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 4707,
+            "inventoryCostMedian": 592,
+            "visitsMedian": 1923,
+            "conversionMedian": 0.035967,
+            "unitFillMedian": 0.984127
+          },
+          {
+            "elapsedCompletedDays": 90,
+            "profitP10": 8747.5,
+            "profitMedian": 9318.95,
+            "profitP90": 9806.1,
+            "positiveProfitRuns": 32,
+            "unpaidDebtRuns": 0,
+            "availableMedian": 8681,
+            "inventoryCostMedian": 605,
+            "visitsMedian": 1855,
+            "conversionMedian": 0.034878,
+            "unitFillMedian": 0.972603
+          }
+        ],
+        "minAvailableP10": 166,
+        "upgradedRuns": 32,
+        "upgradeDayMedian": 28,
+        "totalInvestmentPaybackAvailable": true,
+        "totalInvestmentPaybackDayMedian": 28,
+        "paybackCensoredRuns": 0,
+        "warmCadence": {
+          "dailyGapP50MedianSeconds": 15,
+          "dailyGapP95MedianSeconds": 15,
+          "dailyMaxGapP95Seconds": 105,
+          "queueWaitP95MedianSeconds": 2.5,
+          "queueWaitMaxSeconds": 7,
+          "maxConcurrentPresentations": 9
+        }
+      }
+    ]
+  }
+}

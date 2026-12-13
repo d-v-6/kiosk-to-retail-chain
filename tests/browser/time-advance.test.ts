@@ -1,6 +1,7 @@
 import { chromium, expect, test, type Page, type Locator } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 
@@ -16,6 +17,13 @@ const absolute = (state:{day:number; minute?:number; hour:number}) => state.day 
 const clockText = (minute:number) => `${String(Math.floor(minute / 60)).padStart(2,'0')}:${String(minute % 60).padStart(2,'0')}`
 const slider = (dialog:Locator) => dialog.getByRole('slider', { name:/Время перемотки/ })
 const confirm = (dialog:Locator) => dialog.getByRole('button', { name:/^Перемотать время:/ })
+
+async function expectClock(page:Page, day:number, minute:number) {
+  const clock=page.getByTestId('store-scene').getByTestId('game-clock')
+  await expect(clock).toHaveAttribute('aria-label',`День ${day} · ${clockText(minute)}. Перемотать время`)
+  await expect(clock.getByText(`День ${day}`,{exact:true})).toBeVisible()
+  await expect(clock.getByText(clockText(minute),{exact:true})).toBeVisible()
+}
 
 async function setupTime(page:Page, settings:GameConfig=config, minute=510) {
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, settings)
@@ -138,7 +146,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
       await expectNoReplay(page)
       await noOverflow(page)
     }
-    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
+    await expectClock(page,2,870)
     expect(oracle.minute).toBe(870)
     expect(oracle.entries.some(entry => entry.kind === 'Продажа')).toBe(true)
     expect(oracle.location!.orders[0]!.status).toBe('delivered')
@@ -146,7 +154,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     expect(completed.length).toBeGreaterThan(0)
     expect(completed.every(visit => visit.result !== undefined)).toBe(true)
     await page.reload()
-    await expect(page.getByTestId('game-clock')).toContainText('День 2 · 14:30')
+    await expectClock(page,2,870)
     expect(await stored(page)).toEqual(oracle)
     await expectNoReplay(page)
   })
@@ -161,7 +169,7 @@ test('ошибка сохранения сохраняет выбранную о
   await confirm(dialog).click()
   await expect(dialog.getByRole('alert')).toContainText('Не удалось сохранить игру')
   await expectTarget(dialog, 1, 510)
-  await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
+  await expectClock(page,0,510)
   expect(await stored(page)).toEqual(before)
   await expectNoReplay(page)
   await page.keyboard.press('Escape')
@@ -177,7 +185,7 @@ test('ошибка сохранения сохраняет выбранную о
   await expect(page.getByTestId('game-clock')).toBeFocused()
   const recovered = await stored(page)
   expect(recovered).toEqual(applyAction(state, { type:'advance-to', day:1, minute:510 }, config))
-  await expect(page.getByTestId('game-clock')).toContainText('День 1 · 08:30')
+  await expectClock(page,1,510)
   await page.reload()
   expect(await stored(page)).toEqual(recovered)
   await expectNoReplay(page)

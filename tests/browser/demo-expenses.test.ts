@@ -1,3 +1,4 @@
+import { cashDialog } from './hud-helpers'
 import {openInitialLocation} from './hud-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
@@ -19,7 +20,7 @@ async function openFundedDemo(page:Page) {
   await page.goto('/')
   await openInitialLocation(page)
   await page.getByRole('navigation', { name:'Действия магазина' }).getByRole('button', { name:'Касса', exact:true }).click()
-  const cash = page.getByRole('dialog', { name:'Касса · Точка 1', exact:true })
+  const cash = cashDialog(page)
   await cash.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
   const transfer = page.getByRole('dialog', { name:'Пополнить кассу', exact:true })
   await transfer.getByLabel('Сумма перевода').fill('400')
@@ -41,6 +42,13 @@ async function openAdvance(page:Page) {
   return dialog
 }
 
+async function expectClock(page:Page, day:number) {
+  const clock = page.getByTestId('store-scene').getByTestId('game-clock')
+  await expect(clock).toHaveAccessibleName(`День ${day} · 08:30. Перемотать время`)
+  await expect(clock.getByText(`День ${day}`, { exact:true })).toBeVisible()
+  await expect(clock.getByText('08:30', { exact:true })).toBeVisible()
+}
+
 function expenseRows(state:any) {
   return state.entries.filter((entry:any) => entry.kind === 'Начисление' || entry.kind === 'Оплата расхода')
 }
@@ -50,14 +58,14 @@ test('случайные расходы демо видны в журнале и
   const advance = await openAdvance(page)
   await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
   await expect(advance).toHaveCount(0)
-  await expect(page.getByTestId('game-clock')).toContainText('День 1 · 08:30')
+  await expectClock(page, 1)
   const after = await stored(page)
   const rows = expenseRows(after)
   expect(rows.map((entry:any) => entry.kind)).toEqual(['Начисление', 'Оплата расхода'])
   const amount = rows[0].amount
   expect(Number.isInteger(amount)).toBe(true)
-  expect(amount).toBeGreaterThanOrEqual(2)
-  expect(amount).toBeLessThanOrEqual(4)
+  expect(amount).toBeGreaterThanOrEqual(33)
+  expect(amount).toBeLessThanOrEqual(37)
   expect(rows[1].amount).toBe(amount)
   expect(rows.map((entry:any) => entry.cashDelta)).toEqual([0, -amount])
   expect(after.location.cash).toBe(400 - amount)
@@ -87,7 +95,7 @@ test('отказ сохранения расходов не меняет кас�
   await expect(advance.getByRole('alert')).toContainText('Не удалось сохранить игру')
   expect(await stored(page)).toEqual(before)
   await expect(page.getByTestId('cash-scene-available')).toHaveText('400 KRD')
-  await expect(page.getByTestId('game-clock')).toContainText('День 0 · 08:30')
+  await expectClock(page, 0)
   await page.evaluate(() => { (window as Window & { __storageFault?:boolean }).__storageFault = false })
   await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
   await expect(advance).toHaveCount(0)

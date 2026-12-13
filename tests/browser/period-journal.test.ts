@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import { config as legacyConfig, seed, stored } from './audit-helpers'
 import { selectQuasar } from './hud-helpers'
@@ -384,10 +385,14 @@ test('точка прогноза выбирается локально, адр�
   expect(changed.entries).toEqual(state.entries)
   expect(changed.locations[0].orders).toEqual(first.orders)
   await expect(point).toHaveValue('Речной')
-  await expect(forecast.getByTestId('demand-current')).toHaveText('5.1')
+  // This fixture intentionally has zero customers, so its initial fallback is zero.
+  await expect(forecast.getByTestId('demand-current')).toHaveText('0')
   await selectQuasar(page,point,'Вокзальный')
   await expect(forecast.getByTestId('demand-current')).toHaveText('9')
-  await expect(forecast.locator('#demand-feedback')).not.toContainText('Прогноз сброшен')
+  // Scoped feedback is unmounted after switching report location. A negative
+  // text matcher would still require an element that should no longer exist.
+  await expect(forecast.locator('#demand-feedback')).toHaveCount(0)
+  await expect(forecast.getByText('Прогноз сброшен; история и заказы сохранены',{exact:true})).toHaveCount(0)
   await page.reload()
   const restored=await statistics(page)
   const restoredForecast=await tab(restored,'Прогноз')

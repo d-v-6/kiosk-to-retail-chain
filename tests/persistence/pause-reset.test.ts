@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameService } from '../../src/app/game-service'
 import { applyAction } from '../../src/game-core/actions'
-import { preliminaryRetailConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractRetailConfig as preliminaryRetailConfig } from '../fixtures/retail-contract-config'
 import { newGame, normalizeGame, type GameState } from '../../src/game-core/game-state'
 import type { GameRepository } from '../../src/persistence/game-repository'
 import { IndexedDbRepository } from '../../src/persistence/indexed-db-repository'
@@ -146,6 +147,163 @@ describe('переиспользуемая пауза сессии', () => {
       expect(service.state!.minute).toBe(542)
       expect(repo.state).toEqual(service.state)
       expect(updates).toHaveBeenCalledTimes(calls + 1)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { service.stopClock() }
+  })
+
+  it.each([500, 1500])('пауза после %i мс сохраняет долю активной минуты без начисления времени паузы', async elapsed => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    const updates = vi.fn(), errors = vi.fn()
+    service.startClock(updates, errors)
+    try {
+      await vi.advanceTimersByTimeAsync(elapsed)
+      await service.pause()
+      const paused = structuredClone(service.state), calls = updates.mock.calls.length, writes = repo.writes
+      expect(paused!.minute).toBe(539 + Math.floor(elapsed / 1000))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(service.state).toEqual(paused)
+      expect(repo.state).toEqual(paused)
+      expect(updates).toHaveBeenCalledTimes(calls)
+      expect(repo.writes).toBe(writes)
+      await service.resume()
+      await vi.advanceTimersByTimeAsync(499)
+      expect(service.state).toEqual(paused)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(540 + Math.floor(elapsed / 1000))
+      expect(repo.state).toEqual(service.state)
+      expect(updates).toHaveBeenCalledTimes(calls + 1)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { service.stopClock() }
+  })
+
+  it('пауза во время clock save сохраняет остаток и ждёт публикации записи', async () => {
+    vi.useFakeTimers()
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    repo.saveGate = { entered: deferred(), release: deferred() }
+    const updates = vi.fn(), errors = vi.fn()
+    service.startClock(updates, errors)
+    try {
+      await vi.advanceTimersByTimeAsync(1500)
+      await repo.saveGate.entered.promise
+      const pausing = service.pause()
+      expect(service.pauseState).toBe('pausing')
+      expect(service.state!.minute).toBe(539)
+      await vi.advanceTimersByTimeAsync(60_000)
+      repo.saveGate.release.resolve()
+      await pausing
+      expect(service.state!.minute).toBe(540)
+      expect(repo.state).toEqual(service.state)
+      expect(updates).toHaveBeenCalledTimes(1)
+      await service.resume()
+      await vi.advanceTimersByTimeAsync(499)
+      expect(service.state!.minute).toBe(540)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(541)
+      expect(repo.state).toEqual(service.state)
+      expect(updates).toHaveBeenCalledTimes(2)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { repo.saveGate.release.resolve(); service.stopClock() }
+  })
+
+  it('отменённый до записи clock tick учитывает активное время после resume ровно один раз', async () => {
+    vi.useFakeTimers()
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    const updates = vi.fn(), errors = vi.fn()
+    service.startClock(updates, errors)
+    try {
+      vi.advanceTimersByTime(1000)
+      await Promise.resolve()
+      await service.pause()
+      expect(repo.writes).toBe(0)
+      expect(service.state!.minute).toBe(539)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(60_000)
+      await service.resume()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(service.state!.minute).toBe(540)
+      expect(updates).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(899)
+      expect(service.state!.minute).toBe(540)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(541)
+      expect(updates).toHaveBeenCalledTimes(2)
+      expect(repo.writes).toBe(2)
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { service.stopClock() }
+  })
+
+  it.each([false, true])('reset с ошибкой=%s сохраняет остаток только при отказе записи', async fails => {
+    vi.useFakeTimers()
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    const errors = vi.fn()
+    service.startClock(vi.fn(), errors)
+    try {
+      await vi.advanceTimersByTimeAsync(500)
+      await service.pause()
+      if (fails) {
+        repo.resetError = new Error('forced reset write error')
+        await expect(service.reset()).rejects.toThrow('forced reset write error')
+      } else await service.reset()
+      await service.resume()
+      const remaining = fails ? 500 : 1000
+      await vi.advanceTimersByTimeAsync(remaining - 1)
+      expect(service.state!.minute).toBe(539)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(540)
+      expect(repo.state).toEqual(service.state)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { service.stopClock() }
+  })
+
+  it('stop/start начинает новую сессию без остатка предыдущих часов', async () => {
+    vi.useFakeTimers()
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    const updates = vi.fn(), errors = vi.fn()
+    service.startClock(updates, errors)
+    try {
+      await vi.advanceTimersByTimeAsync(500)
+      service.stopClock()
+      await vi.advanceTimersByTimeAsync(60_000)
+      service.startClock(updates, errors)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(service.state!.minute).toBe(539)
+      expect(repo.writes).toBe(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(540)
+      expect(repo.state).toEqual(service.state)
+      expect(updates).toHaveBeenCalledTimes(1)
+      expect(errors).not.toHaveBeenCalled()
+    } finally { service.stopClock() }
+  })
+
+  it('stop/start не возвращает отменённое время незавершённого clock tick', async () => {
+    vi.useFakeTimers()
+    const repo = new MemoryRepository(initial()), service = session(repo)
+    await service.initialize()
+    const updates = vi.fn(), errors = vi.fn()
+    service.startClock(updates, errors)
+    try {
+      vi.advanceTimersByTime(1000)
+      await Promise.resolve()
+      service.stopClock()
+      service.startClock(updates, errors)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(service.state!.minute).toBe(539)
+      expect(repo.writes).toBe(0)
+      expect(updates).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.state!.minute).toBe(540)
+      expect(repo.writes).toBe(1)
+      expect(repo.state).toEqual(service.state)
+      expect(updates).toHaveBeenCalledTimes(1)
       expect(errors).not.toHaveBeenCalled()
     } finally { service.stopClock() }
   })

@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { seed, stored } from './audit-helpers'
+import { waitForDialogGeometry } from './dialog-geometry'
 
 const longName = 'Вода с длинным названием для проверки естественной ширины столбца без сжатия и переноса'
 const config:GameConfig = {
@@ -15,6 +17,7 @@ async function scrollableTable(page:Page, table:Locator) {
   const region = table.locator('.q-table__middle')
   const native = region.locator('table')
   await expect(native).toBeVisible()
+  await waitForDialogGeometry(region)
   const geometry = await region.evaluate(element => {
     const table = element.querySelector('table')!
     const dialog = element.closest('.q-dialog__inner')!
@@ -66,7 +69,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     const automation = page.getByRole('dialog', { name:'Автозаказ · Точка 1', exact:true })
     await scrollableTable(page, automation.locator('.dialog-data-table').first())
     await automation.getByRole('button', { name:`Удалить правило: ${longName}`, exact:true }).click()
-    const confirmation = page.getByRole('dialog', { name:'Удалить правило заказа', exact:true })
+    const confirmation = page.getByRole('dialog', { name:'Удалить правило автозаказа?', exact:true })
     await confirmation.getByRole('button', { name:'Закрыть', exact:true }).click()
     await expect(confirmation).toHaveCount(0)
     expect(await stored(page)).toEqual(before)
@@ -92,6 +95,7 @@ test('short product table fills the dialog while keeping all columns and row act
   await page.getByRole('button', { name:'Товары', exact:true }).click()
   const products = page.getByRole('dialog', { name:'Товары · Точка 1', exact:true })
   const region = products.locator('.dialog-data-table .q-table__middle')
+  await waitForDialogGeometry(region)
   const geometry = await region.evaluate(element => {
     const table = element.querySelector('table')!
     const viewport = element.getBoundingClientRect()

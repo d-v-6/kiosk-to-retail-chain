@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction, type Action } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
 import { selectQuasar } from './hud-helpers'
@@ -10,14 +11,16 @@ const config:GameConfig = {
   expenses:{ kiosk:[], store:[] },
   retail:{ ...demoConfig.retail!, customersPerDay:{ kiosk:0, store:0 }, time:{ ...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000 } },
 }
+const primaryLocationName = 'Речной павильон'
+const secondaryLocationName = 'Вокзальный магазин'
 async function setupProducts(page:Page, settings = config) {
   await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig = value }, settings)
   await page.goto('/')
   await expect(page.getByTestId('owner')).toHaveText('1000')
   let state = newGame(settings.ownerStart)
   for (const action of [
-    { type:'open' }, { type:'transfer', direction:'in', amount:400 },
-    { type:'open' }, { type:'transfer', direction:'in', amount:200 },
+    { type:'open', name:primaryLocationName }, { type:'transfer', direction:'in', amount:400 },
+    { type:'open', name:secondaryLocationName }, { type:'transfer', direction:'in', amount:200 },
     { type:'select-location', id:'location-1' },
   ] satisfies Action[]) state = applyAction(state, action, settings)
   await seed(page, state)
@@ -30,7 +33,13 @@ async function addOrderProduct(page:Page, order:Locator, name:string) {
   await page.getByRole('option').filter({ hasText:name }).click()
   await expect(order.getByRole('button', { name:'Добавить товар', exact:true })).toHaveCount(0)
   await expect(order.getByLabel(`Количество: ${name}`, { exact:true })).toHaveValue('1')
-  await expect(order.getByLabel('Товар для заказа', { exact:true })).toHaveValue('')
+  const catalogSize = await page.evaluate(() => (window as Window & { __retailTestConfig?:GameConfig }).__retailTestConfig!.retail!.products.length)
+  const addedProducts = await order.getByRole('button', { name:/^Удалить: / }).count()
+  const adder = order.getByLabel('Товар для заказа', { exact:true })
+  // The selector clears while another catalog item can still be added. Once
+  // every item is present it disappears; removing an item restores it below.
+  if (addedProducts === catalogSize) await expect(adder).toHaveCount(0)
+  else await expect(adder).toHaveValue('')
 }
 
 async function assertOrderTableContent(order:Locator) {
@@ -71,7 +80,7 @@ async function nativeTable(dialog:Locator, name:string) {
   expect(await table.evaluate(element=>element.tagName)).toBe('TABLE')
   return table
 }
-async function openProducts(page:Page, location='Точка 1') {
+async function openProducts(page:Page, location=primaryLocationName) {
   const launcher = page.getByRole('button', { name:'Товары', exact:true })
   await launcher.focus()
   await page.keyboard.press('Enter')
@@ -112,7 +121,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) 
     await setupProducts(page)
     await noPageOverflow(page)
     const products = await openProducts(page)
-    await expect(products.getByRole('heading', { name:'Товары · Точка 1' })).toBeVisible()
+    await expect(products.getByRole('heading', { name:`Товары · ${primaryLocationName}` })).toBeVisible()
     for (const name of ['Заказать товары', 'Настроить автозаказ']) {
       const button = products.getByRole('button', { name, exact:true })
       await expect(button).toBeVisible()
@@ -132,9 +141,9 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) 
     await expect(productRow(products, 'Сок')).toHaveCount(0)
     await products.getByLabel('Поиск товаров').fill('несуществующий товар')
     await expect(products.getByText('Товары не найдены',{exact:true})).toBeVisible()
-    await nativeTable(products,'Товары · Точка 1')
+    await nativeTable(products,`Товары · ${primaryLocationName}`)
     await products.getByLabel('Поиск товаров').fill('Вода')
-    await nativeTable(products,'Товары · Точка 1')
+    await nativeTable(products,`Товары · ${primaryLocationName}`)
     await expect(products.getByText(/6\.5(?:\s*KRD)?/)).toBeVisible()
     await products.getByLabel('Поиск товаров').fill('')
     const card = await openProduct(page, 'Вода', 'Enter')
@@ -150,7 +159,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) 
 
     const orderLauncher = products.getByRole('button', { name:'Заказать товары', exact:true })
     await orderLauncher.click()
-    const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+    const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
     await expect(order).toBeVisible()
     await expect(order.getByLabel(/^Количество:/)).toHaveCount(0)
     await expect(order.getByTestId('product-order-total')).toHaveText('0 KRD')
@@ -189,18 +198,18 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) 
     await expect(restoredCard.getByLabel('Текущая наценка, %', { exact:true })).toHaveValue('30')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
-    await selectQuasar(page, page.getByLabel('Выбранная точка'), 'Точка 2')
-    const otherProducts=await openProducts(page,'Точка 2')
-    await expect(otherProducts.getByRole('table',{name:'Товары · Точка 1',exact:true})).toHaveCount(0)
+    await selectQuasar(page, page.getByLabel('Выбранная точка'), secondaryLocationName)
+    const otherProducts=await openProducts(page,secondaryLocationName)
+    await expect(otherProducts.getByRole('table',{name:`Товары · ${primaryLocationName}`,exact:true})).toHaveCount(0)
     const otherCard = await openProduct(page)
     await expect(otherCard.getByLabel('Будущая наценка, %', { exact:true })).toHaveValue('30')
     await page.keyboard.press('Escape')
     await otherProducts.getByRole('button',{name:'Заказать товары',exact:true}).click()
-    const otherOrder=page.getByRole('dialog',{name:'Заказ товаров · Точка 2',exact:true})
-    await nativeTable(otherOrder,'Заказ товаров · Точка 2')
-    await expect(otherOrder.getByRole('table',{name:'Заказ товаров · Точка 1',exact:true})).toHaveCount(0)
+    const otherOrder=page.getByRole('dialog',{name:`Заказ товаров · ${secondaryLocationName}`,exact:true})
+    await nativeTable(otherOrder,`Заказ товаров · ${secondaryLocationName}`)
+    await expect(otherOrder.getByRole('table',{name:`Заказ товаров · ${primaryLocationName}`,exact:true})).toHaveCount(0)
     await addOrderProduct(page,otherOrder,'Вода')
-    await nativeTable(otherOrder,'Заказ товаров · Точка 2')
+    await nativeTable(otherOrder,`Заказ товаров · ${secondaryLocationName}`)
     await page.keyboard.press('Escape')
     await noPageOverflow(page)
   })
@@ -211,7 +220,7 @@ test('ошибка записи заказа сохраняет форму и н
   await setupProducts(page)
   const products = await openProducts(page)
   await products.getByRole('button', { name:'Заказать товары', exact:true }).click()
-  const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+  const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
   await addOrderProduct(page, order, 'Вода')
   await order.getByLabel('Количество: Вода').fill('2')
   await addOrderProduct(page, order, 'Сок')
@@ -318,14 +327,14 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     const products = await openProducts(page)
     const opener = products.getByRole('button', { name:'Заказать товары', exact:true })
     await opener.click()
-    const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
-    await nativeTable(order,'Заказ товаров · Точка 1')
+    const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
+    await nativeTable(order,`Заказ товаров · ${primaryLocationName}`)
     await expect(order.getByLabel(/^Количество:/)).toHaveCount(0)
     await expect(order.getByTestId('product-order-total')).toHaveText('0 KRD')
     await expect(order.getByRole('button', { name:'Подтвердить заказ', exact:true })).toBeDisabled()
     await expect(order.getByText(/^Доступно:|Уже в резерве:|Все строки прибудут вместе/)).toHaveCount(0)
     await addOrderProduct(page, order, 'Вода')
-    await nativeTable(order,'Заказ товаров · Точка 1')
+    await nativeTable(order,`Заказ товаров · ${primaryLocationName}`)
     await expect(order.getByLabel('Количество: Вода', { exact:true })).toHaveAttribute('min', '1')
     const border = await order.getByLabel('Количество: Вода', { exact:true }).evaluate(element => ({ outlined:!!element.closest('.q-field--outlined'), borderless:!!element.closest('.q-field--borderless') }))
     expect(border.outlined).toBe(false)
@@ -346,7 +355,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await expect(order.getByTestId('product-order-total')).toHaveText('10 KRD')
     await expect.poll(() => order.evaluate(element => element.contains(document.activeElement))).toBe(true)
     await order.getByRole('button', { name:'Удалить: Вода', exact:true }).click()
-    await nativeTable(order,'Заказ товаров · Точка 1')
+    await nativeTable(order,`Заказ товаров · ${primaryLocationName}`)
     await expect(order.getByLabel(/^Количество:/)).toHaveCount(0)
     await expect(order.getByTestId('product-order-total')).toHaveText('0 KRD')
     await expect(order.getByRole('button', { name:'Подтвердить заказ', exact:true })).toBeDisabled()
@@ -366,7 +375,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await expect(order).toHaveCount(0)
     await expect(opener).toBeFocused()
     await opener.click()
-    await nativeTable(order,'Заказ товаров · Точка 1')
+    await nativeTable(order,`Заказ товаров · ${primaryLocationName}`)
     expect(await stored(page)).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(order).toHaveCount(0)
@@ -420,7 +429,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }]) 
     await noPageOverflow(page)
     await search.fill('Товар 299')
     await products.getByRole('button', { name:'Заказать товары', exact:true }).click()
-    const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+    const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
     await addOrderProduct(page, order, 'Товар 299')
     await expect(order.getByTestId('product-order-total')).toHaveText('1 KRD')
     expect((await stored(page)).location.reserved).toBe(3)
@@ -432,7 +441,7 @@ test('длинный заказ: внутренний scroll, итог всех 
   await setupProducts(page, catalogConfig)
   const products = await openProducts(page)
   await products.getByRole('button', { name:'Заказать товары', exact:true }).click()
-  const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+  const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
   await expect(order.getByLabel(/^Количество:/)).toHaveCount(0)
   for (let index = 0; index < 20; index++) await addOrderProduct(page, order, `Товар ${String(index).padStart(3,'0')}`)
   await expect(order.getByTestId('product-order-total')).toHaveText('20 KRD')
@@ -466,12 +475,12 @@ test('две реальные вкладки: конфликт заказа ос
     for (const target of [page, second]) {
       const products = await openProducts(target)
       await products.getByRole('button', { name:'Заказать товары', exact:true }).click()
-      const order = target.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+      const order = target.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
       await addOrderProduct(target, order, 'Вода')
       await order.getByLabel('Количество: Вода', { exact:true }).fill(target === page ? '2' : '3')
     }
-    const firstOrder = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
-    const staleOrder = second.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+    const firstOrder = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
+    const staleOrder = second.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
     await firstOrder.getByRole('button', { name:'Подтвердить заказ', exact:true }).click()
     await expect(firstOrder).toHaveCount(0)
     const winner = await stored(page)
@@ -502,7 +511,7 @@ for (const minute of [18 * 60, 18 * 60 + 1]) {
       let order:Locator
       if (path === 'общий заказ') {
         await products.getByRole('button', { name:'Заказать товары', exact:true }).click()
-        order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+        order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
         await addOrderProduct(page, order, 'Вода')
       } else {
         const detail = await openProduct(page, 'Вода', 'Space')
@@ -543,7 +552,7 @@ test('селект добавления в таблице не удержива�
   const products = await openProducts(page)
   const opener = products.getByRole('button', { name:'Заказать товары', exact:true })
   await opener.click()
-  const order = page.getByRole('dialog', { name:'Заказ товаров · Точка 1', exact:true })
+  const order = page.getByRole('dialog', { name:`Заказ товаров · ${primaryLocationName}`, exact:true })
   await assertOrderTableContent(order)
   await addOrderProduct(page, order, 'Вода')
   await assertOrderTableContent(order)
@@ -552,9 +561,10 @@ test('селект добавления в таблице не удержива�
   await expect(page.getByRole('option', { name:'Вода', exact:true })).toHaveCount(0)
   await page.getByRole('option', { name:'Сок', exact:true }).click()
   await expect(order.getByLabel('Количество: Сок', { exact:true })).toHaveValue('1')
-  await expect(adder).toHaveValue('')
+  await expect(adder).toHaveCount(0)
   await expect(order.getByTestId('product-order-total')).toHaveText('13 KRD')
   await order.getByRole('button', { name:'Удалить: Вода', exact:true }).click()
+  await expect(adder).toHaveValue('')
   await adder.click()
   await expect(page.getByRole('option', { name:'Вода', exact:true })).toBeVisible()
   await page.keyboard.press('Escape')

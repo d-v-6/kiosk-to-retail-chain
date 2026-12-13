@@ -3,8 +3,9 @@ import {applyAction,applyActionCooperatively} from '../../src/game-core/actions'
 import {checkAutoOrder} from '../../src/game-core/auto-replenishment'
 import {earliestDeliveryDay} from '../../src/game-core/delivery-date'
 import {newGame,normalizeGame,type GameState,type Entry} from '../../src/game-core/game-state'
-import {demoConfig,levelDescriptor,levelTransition}
+import {levelDescriptor,levelTransition}
 from '../../src/game-core/game-config'
+import {contractDemoConfig as demoConfig} from '../fixtures/retail-contract-config'
 import type {GameConfig} from '../../src/game-core/game-config'
 import {testConfig} from './test-config'
 const cfg={...testConfig,tradeStart:10,tradeEnd:18,startingDemand:5,storeCustomerMultiplier:1,expenses:{kiosk:[{name:'А',description:'',periodDays:1,amount:1}],store:[{name:'Б',description:'',periodDays:1,amount:2}]}}

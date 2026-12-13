@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { setup, seed, stored } from './audit-helpers'
 import { openInitialLocation, openHud, closeHud } from './hud-helpers'
@@ -10,8 +11,16 @@ async function settledScene(page:Page) {
   // Notify is intentionally transient. Its progress bar, timeout and placement
   // must not become part of the stable HUD baseline or its visual review.
   await expect(page.locator('#q-notify .q-notification')).toHaveCount(0)
-  await page.getByTestId('store-scene').click({ position:{ x:10, y:10 } })
+  // The scene now owns interactive HUD controls, including its top-left select.
+  // Close a real select portal through Escape instead of clicking a coordinate
+  // that can open it, then remove only focus/hover from the stable screenshot.
+  const listboxes=page.getByRole('listbox')
+  if(await listboxes.count())await page.keyboard.press('Escape')
+  await expect(listboxes).toHaveCount(0)
+  await expect(page.locator('.q-menu:visible')).toHaveCount(0)
+  await page.evaluate(() => { if(document.activeElement instanceof HTMLElement)document.activeElement.blur() })
   await page.mouse.move(0,0)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.evaluate(() => scrollTo(0,0))
 }
 

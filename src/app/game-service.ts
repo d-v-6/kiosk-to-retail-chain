@@ -28,6 +28,7 @@ export class GameService {
   private clockCallbacks: { update:(next:GameState,previous:GameState)=>void; error:(error:unknown)=>void } | null = null
   private clockTimer: ReturnType<typeof setTimeout> | null = null
   private clockGeneration = 0
+  private clockAccountingGeneration = 0
   private clockLast = 0
   private clockDeadline = 0
   private clockSegments:ClockSegment[] = []
@@ -103,9 +104,10 @@ export class GameService {
   pause():Promise<void> {
     if(this.pauseState==='paused')return Promise.resolve()
     if(this.pauseState==='pausing')return this.pauseTransition!
+    this.captureClockTime()
     this.pauseRequested=true
     this.pauseState='pausing'
-    this.haltClock()
+    this.haltClock(true)
     const operation=this.enqueue(async()=>{if(this.pauseRequested)this.pauseState='paused'})
     this.pauseTransition=operation
     return operation
@@ -140,6 +142,7 @@ export class GameService {
       await this.repository.reset(next,previous.revision)
       this.state=next
       this.timeScale={}
+      this.haltClock()
       return next
     })
   }
@@ -216,7 +219,7 @@ export class GameService {
     if(this.pauseState==='running')this.runClock(callbacks)
   }
   private runClock(callbacks:NonNullable<GameService['clockCallbacks']>):void {
-    this.haltClock()
+    this.haltClock(true)
     const generation=++this.clockGeneration
     this.clockLast=Date.now()
     this.scheduleClock(callbacks,generation)
@@ -258,7 +261,7 @@ export class GameService {
       this.clockQueued=true
       void this.enqueue(async()=>{
         if(generation!==this.clockGeneration||!this.state)return
-        const previous=this.state,segments=this.clockSegments
+        const previous=this.state,segments=this.clockSegments,accountingGeneration=this.clockAccountingGeneration
         this.clockSegments=[]
         const absolute=previous.day*1440+Math.round(previous.hour*60)
         if(!Number.isSafeInteger(absolute))throw new Error('Игровое время выходит за безопасный диапазон')
@@ -267,8 +270,14 @@ export class GameService {
         const target=absolute+consumed.minutes,controller=new AbortController()
         this.clockController=controller
         const action:Action=consumed.minutes<=60?{type:'advance-time',minutes:consumed.minutes}:{type:'advance-to',day:Math.floor(target/1440),minute:target%1440}
-        const next=await this.commit(action,controller.signal)
-        if(generation===this.clockGeneration)this.clockMinuteProgress=consumed.progress
+        let next:GameState
+        try{next=await this.commit(action,controller.signal)}catch(error){
+          // A pause may cancel before save; keep that active time for resume.
+          if(accountingGeneration===this.clockAccountingGeneration)this.clockSegments.unshift(...segments)
+          throw error
+        }
+        // A save already in progress may finish after pause invalidates its timer.
+        if(accountingGeneration===this.clockAccountingGeneration)this.clockMinuteProgress=consumed.progress
         if(this.clockCallbacks===callbacks)callbacks.update(next,previous)
       }).catch(error=>{
         if(generation===this.clockGeneration){this.stopClock();callbacks.error(error)}
@@ -283,7 +292,7 @@ export class GameService {
     this.clockCallbacks=null
     this.haltClock()
   }
-  private haltClock():void {
+  private haltClock(preserveElapsed=false):void {
     this.clockGeneration++
     this.clockController?.abort()
     this.clockController=null
@@ -291,7 +300,10 @@ export class GameService {
     this.clockTimer=null
     this.clockDeadline=0
     this.clockQueued=false
-    this.clockSegments=[]
-    this.clockMinuteProgress=clockFraction(0n)
+    if(!preserveElapsed){
+      this.clockAccountingGeneration++
+      this.clockSegments=[]
+      this.clockMinuteProgress=clockFraction(0n)
+    }
   }
 }

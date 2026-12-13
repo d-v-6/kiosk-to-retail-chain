@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { seed, stored } from './audit-helpers'
+import { waitForDialogGeometry } from './dialog-geometry'
 
 const config:GameConfig = {
   ...demoConfig, expenses:{ kiosk:[], store:[] },
@@ -14,6 +16,7 @@ async function boundedDialog(page:Page, name:string) {
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('.q-dialog__inner--maximized')).toHaveCount(0)
   const card = dialog.locator('.q-dialog__inner > .q-card').first()
+  await waitForDialogGeometry(card)
   const box = await card.boundingBox()
   const viewport = page.viewportSize()!
   expect(box).not.toBeNull()
@@ -87,6 +90,13 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
       await expect(opener).toBeFocused()
     }
     await closeDialog(cash)
+    // Pointer refocus can land on QBtn's internal focus helper. It must still
+    // belong to this exact launcher and activate it with the keyboard.
+    await expect.poll(() => cashLauncher.evaluate(element => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Enter')
+    const reopenedCash = await boundedDialog(page, 'Точка 1')
+    await page.keyboard.press('Escape')
+    await expect(reopenedCash.dialog).toHaveCount(0)
     await expect(cashLauncher).toBeFocused()
 
     await page.getByRole('button', { name:'Товары', exact:true }).click()
@@ -103,7 +113,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await automation.dialog.getByRole('button', { name:'Добавить правило', exact:true }).click()
     await closeDialog(await boundedDialog(page, 'Новое правило автозаказа'))
     await automation.dialog.getByRole('button', { name:'Удалить правило: Вода', exact:true }).click()
-    await closeDialog(await boundedDialog(page, 'Удалить правило заказа'))
+    await closeDialog(await boundedDialog(page, 'Удалить правило автозаказа?'))
     await closeDialog(automation)
     await closeDialog(products)
 

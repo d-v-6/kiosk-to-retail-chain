@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction, type Action } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { instrumentStorage, seed, stored } from './audit-helpers'
+import { cashDialog, closeHud, openAnotherLocation, openInitialLocation, selectQuasar } from './hud-helpers'
 
 // Freeze economic progress through the public config, rather than disabling the
 // clock: cash/focus assertions must not race a real minute or customer visit.
@@ -46,8 +48,9 @@ async function openCash(page:Page, launcher:Locator) {
   await expect(launcher).toBeVisible()
   await launcher.focus()
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name:'Касса · Точка 1', exact:true })
+  const dialog = cashDialog(page)
   await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAccessibleName((await stored(page)).location.name)
   await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
   return dialog
 }
@@ -107,7 +110,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:844 }, {
     await expect(sceneLauncher).not.toContainText(/Резерв|Зарезервировано/)
     await expect(sceneLauncher.getByTestId('cash-scene-reserved')).toHaveCount(0)
     await sceneLauncher.click()
-    let cash=page.getByRole('dialog',{name:'Касса · Точка 1',exact:true})
+    let cash=cashDialog(page)
     await expect(cash).toBeVisible()
     await expect.poll(()=>cash.evaluate(el=>el.contains(document.activeElement))).toBe(true)
     await balances(cash, 400, 366, 34)
@@ -295,3 +298,69 @@ for (const viewport of [{ width:1440, height:900 }, { width:320, height:400 }]) 
     })
   }
 }
+
+
+test('касса относится к выбранной точке с пользовательским именем: перевод, отказ и reload не меняют другую точку', async ({ page }) => {
+  await setupCash(page, false)
+  const northName = 'Кофе «Север»'
+  const southName = 'Кофе «Север» у парка'
+  await openInitialLocation(page, false, northName)
+  const northId = (await stored(page)).location.id
+
+  async function transfer(amount:string) {
+    const cash = await openCash(page, page.getByTestId('cash-scene-launcher'))
+    await cash.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
+    const form = page.getByRole('dialog', { name:'Пополнить кассу', exact:true })
+    await form.getByLabel('Сумма перевода', { exact:true }).fill(amount)
+    await form.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
+    return { cash, form }
+  }
+  let operation = await transfer('120')
+  await expect(operation.form).toHaveCount(0)
+  await balances(operation.cash, 120, 120, 0)
+  await closeHud(page)
+  await openAnotherLocation(page, southName)
+  const southId = (await stored(page)).location.id
+  expect(southId).not.toBe(northId)
+  const beforeSouthTransfer = await stored(page)
+  const north = beforeSouthTransfer.locations.find((location:{id:string}) => location.id === northId)
+  operation = await transfer('80')
+  await expect(operation.cash).toHaveAccessibleName(southName)
+  await expect(operation.form).toHaveCount(0)
+  await balances(operation.cash, 80, 80, 0)
+  let state = await stored(page)
+  expect(state.selectedLocationId).toBe(southId)
+  expect(state.locations.find((location:{id:string}) => location.id === northId)).toEqual(north)
+  expect(state.entries.at(-1)).toMatchObject({ locationId:southId, amount:80, cashDelta:80 })
+  expect(state.owner).toBe(beforeSouthTransfer.owner - 80)
+  const south = state.locations.find((location:{id:string}) => location.id === southId)
+  await closeHud(page)
+  await selectQuasar(page, page.getByLabel('Выбранная точка', { exact:true }), northId)
+  await expect(page.getByTestId('store-scene')).toHaveAttribute('aria-label', `Сцена: ${northName}`)
+  const beforeFailure = await stored(page)
+  operation = await transfer('99999')
+  await expect(operation.cash).toHaveAccessibleName(northName)
+  await expect(operation.form.getByRole('alert')).toContainText('Доступно для перевода')
+  await expect(operation.form.getByLabel('Сумма перевода', { exact:true })).toHaveValue('99999')
+  expect(await stored(page)).toEqual(beforeFailure)
+  await operation.form.getByLabel('Сумма перевода', { exact:true }).fill('25.5')
+  await operation.form.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
+  await expect(operation.form).toHaveCount(0)
+  await balances(operation.cash, 145.5, 145.5, 0)
+  state = await stored(page)
+  expect(state.selectedLocationId).toBe(northId)
+  expect(state.entries.at(-1)).toMatchObject({ locationId:northId, amount:25.5, cashDelta:25.5 })
+  expect(state.owner).toBe(beforeFailure.owner - 25.5)
+  expect(state.locations.find((location:{id:string}) => location.id === southId)).toEqual(south)
+  const committed = state
+  await page.reload()
+  await openCash(page, page.getByTestId('cash-scene-launcher'))
+  await expect(cashDialog(page)).toHaveAccessibleName(northName)
+  expect(await stored(page)).toEqual(committed)
+  await closeHud(page)
+  await selectQuasar(page, page.getByLabel('Выбранная точка', { exact:true }), southId)
+  await openCash(page, page.getByTestId('cash-scene-launcher'))
+  await expect(cashDialog(page)).toHaveAccessibleName(southName)
+  await balances(cashDialog(page), 80, 80, 0)
+  expect((await stored(page)).locations.find((location:{id:string}) => location.id === northId)).toEqual(committed.locations.find((location:{id:string}) => location.id === northId))
+})

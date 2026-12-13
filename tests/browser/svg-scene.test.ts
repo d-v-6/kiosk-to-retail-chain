@@ -1,10 +1,13 @@
+import { cashDialog } from './hud-helpers'
 import {prepareAction} from './audit-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { config, instrumentStorage, stored, seed, tabTo } from './audit-helpers'
 import { closeHud, openHud, selectQuasar, type HudArea } from './hud-helpers'
-import { dayPhaseAt, demoConfig, type DayPhase, type GameConfig } from '../../src/game-core/game-config'
+import { dayPhaseAt, type DayPhase, type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { applyAction } from '../../src/game-core/actions'
 import { newGame } from '../../src/game-core/game-state'
+import { sceneCamera, sceneCelestialBody } from '../../src/components/scene-presentation'
 
 const retailConfig:GameConfig = {...demoConfig, expenses:{kiosk:[],store:[]}, retail:{...demoConfig.retail!, customersPerDay:{kiosk:0,store:0}, time:{...demoConfig.retail!.time, dayRealSecondsPerHour:3600000, nightRealSecondsPerHour:3600000}}}
 
@@ -25,24 +28,17 @@ async function openLocation(page:Page,name='Точка 1',first=true) {
   else {
     await closeHud(page)
     await page.getByLabel('Выбранная точка',{exact:true}).click()
-    await page.getByRole('option').filter({hasText:'Открыть точку…'}).click()
+    await page.getByRole('option',{name:'Открыть точку',exact:true}).click()
   }
   await submitOpening(page,name)
   await expect(openingDialog(page)).toHaveCount(0)
   await expect(page.getByTestId('scene-selected-building')).toBeVisible()
 }
 function areaLauncher(page:Page,area:HudArea) {
-  return area==='Настройки'?page.getByRole('button',{name:/^Сводка точки /}):page.getByRole('button',{name:['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})
+  return page.getByRole('button',{name:area==='Настройки'?'Касса':['Журнал','Итоги','Прогноз'].includes(area)?'Статистика':area,exact:true})
 }
 async function openSceneHud(page:Page,area:HudArea,keyboard=false) {
-  if(area!=='Настройки')return openHud(page,area,keyboard)
-  await closeHud(page)
-  const launcher=areaLauncher(page,area)
-  if(keyboard){await tabTo(page,launcher);await page.keyboard.press('Enter')}
-  else await launcher.click()
-  const dialog=page.getByRole('dialog',{name:(await stored(page)).location.name,exact:true})
-  await expect(dialog).toBeVisible()
-  await expect.poll(()=>dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
+  return openHud(page,area,keyboard)
 }
 async function stockForSale(page: Page) {
   await openLocation(page)
@@ -119,18 +115,33 @@ test(`SVG: fits narrow and short screens without scene input interception`, asyn
   }
   await expect(page.locator('.svg-scene-art')).toHaveAttribute('aria-hidden','true')
   await expect(page.locator('.svg-scene-art')).toHaveCSS('pointer-events','none')
-  await expect(page.getByTestId('store-scene').locator('[aria-live]')).toHaveCount(0)
+  await expect(page.locator('.svg-scene-art').locator('[aria-live]')).toHaveCount(0)
+  await expect(page.getByTestId('store-scene').getByRole('log',{name:'События покупателей',exact:true})).toHaveAttribute('aria-live','polite')
   // Art remains decorative; the four legacy Quasar actions occupy the HUD
   // column inside its bounds, with exactly one cash action.
   await expect(page.getByTestId('store-scene').getByRole('navigation',{name:'Действия магазина'}).getByRole('button')).toHaveCount(4)
-  // QBtn can insert its non-tabbable refocus helper after closing a dialog.
-  // No extra form controls, custom button roles or other focus targets belong
-  // to the decorative art or scene outside the standard Quasar buttons.
-  await expect(page.getByTestId('store-scene').locator('input,select,textarea,a[href],[contenteditable="true"],[role="button"]:not(button),[tabindex]:not(button):not(.q-focus-helper[tabindex="-1"])')).toHaveCount(0)
+  const forbiddenControls='input,select,textarea,a[href],[contenteditable="true"],[role="button"]:not(button),[tabindex]:not(button):not(.q-focus-helper[tabindex="-1"])'
+  await expect(page.locator('.svg-scene-art').locator(forbiddenControls)).toHaveCount(0)
+  // The approved selector and clock occupy standard HUD containers on the scene.
+  // Any additional focus target outside those containers/actions remains forbidden.
+  expect(await page.getByTestId('store-scene').evaluate((scene,selector) => [...scene.querySelectorAll(selector)].filter(element => !element.closest('.svg-scene-point, .svg-scene-time, nav[aria-label="Действия магазина"]')).length,forbiddenControls)).toBe(0)
+  const locationControl=page.getByTestId('store-scene').getByRole('combobox',{name:'Выбранная точка',exact:true})
+  await expect(locationControl).toHaveCount(1)
+  const clock=page.getByTestId('store-scene').getByTestId('game-clock')
+  await expect(clock).toHaveCount(1)
+  for(const control of [locationControl,clock]){
+    await tabTo(page,control)
+    await expect(control).toBeFocused()
+    const box=(await control.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(box.y+box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  }
   await expect(page.getByTestId('store-scene').getByRole('button',{name:'Касса',exact:true})).toHaveCount(1)
   await page.getByTestId('cash-scene-launcher').focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog',{name:'Касса · Точка 1',exact:true})).toBeVisible()
+  await expect(cashDialog(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('cash-scene-launcher')).toBeFocused()
 })
@@ -164,7 +175,7 @@ test('SVG layers show only the selected kiosk or store and retain every saved ne
       await openHud(page,'Торговля')
       await page.getByRole('button',{name:'Пополнить кассу',exact:true}).click()
       await openSceneHud(page,'Настройки')
-      await page.getByRole('button',{name:/Улучшить до магазина/}).click()
+      await page.getByRole('region',{name:'Развитие точки',exact:true}).getByRole('button',{name:/^Улучшить до\s*Магазин\s*\(200 KRD\)$/}).click()
       await closeHud(page)
     }
     await expect(page.getByTestId('scene-selected-building').locator(`[data-building="${level}"]`)).toHaveCount(1)
@@ -420,7 +431,7 @@ test('short landscape SVG keeps the selected kiosk or store readable throughout 
       await page.setViewportSize(viewport)
       await expect.poll(async()=>{const g=await sceneGeometry(page);return g.sceneHeight>60&&g.selectedWidth>70&&g.selectedHeight>45&&g.fill&&g.buildingInside&&g.cashInside&&g.cashHeight>=44&&g.onlySelected&&!g.overflow}).toBe(true)
       await page.getByTestId('cash-scene-launcher').click()
-      await expect(page.getByRole('dialog',{name:'Касса · Точка 1',exact:true})).toBeVisible()
+      await expect(cashDialog(page)).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('cash-scene-launcher')).toBeFocused()
       await page.screenshot({path:testInfo.outputPath(`${stage}-${viewport.width}x${viewport.height}.png`)})
@@ -540,14 +551,16 @@ test('sun and moon follow the visible scene arc across sunrise, sunset and midni
       else if(hour===17+59/60||hour===5+59/60)expect(composition.light.left).toBeGreaterThan(composition.bounds.right)
       else expect(composition.lightInside).toBe(true)
       positions.set(hour,await page.getByTestId('scene-celestial').evaluate(el=>{
-        const transform=(el as unknown as SVGGraphicsElement).transform.baseVal.consolidate()!.matrix
-        return {x:transform.e,y:transform.f}
+        // SVGTransform matrices use float32; preserve the serialized coordinates
+        // for the existing strict geometric precision checks.
+        const values=/^translate\(([-+\d.e]+) ([-+\d.e]+)\)$/.exec(el.getAttribute('transform')!)!
+        return {x:Number(values[1]),y:Number(values[2])}
       }))
       expect(await stored(page)).toEqual(state)
     }
     const dawn=positions.get(6)!,noon=positions.get(12)!,dusk=positions.get(17+59/60)!
     const roofY=await page.getByTestId('scene-selected-building').evaluate(el=>(el as unknown as SVGGraphicsElement).getBBox().y)
-    const visibleHeight=await page.getByTestId('store-scene').locator('svg').first().evaluate(el=>(el as SVGSVGElement).viewBox.baseVal.height)
+    const visibleHeight=await page.getByTestId('store-scene').locator('svg').first().evaluate(el=>Number(el.getAttribute('viewBox')!.split(/\s+/)[3]))
     expect(dawn.y).toBeCloseTo(roofY+visibleHeight/5,5)
     expect(dawn.x).toBeLessThan(noon.x)
     expect(noon.x).toBeLessThan(dusk.x)
@@ -605,7 +618,7 @@ test('celestial interpolation changes only SVG between committed minutes and res
   await page.clock.pauseAt(epoch)
   await start(page,true,active)
   await seedScene(page,'store')
-  const x=()=>page.getByTestId('scene-celestial').evaluate(el=>(el as unknown as SVGGraphicsElement).transform.baseVal.consolidate()!.matrix.e)
+  const x=()=>page.getByTestId('scene-celestial').evaluate(el=>Number(/^translate\(([-+\d.e]+) /.exec(el.getAttribute('transform')!)![1]))
   const before=await x()
   await page.clock.runFor(500)
   await expect.poll(async()=>(await stored(page)).minute).toBe(601)
@@ -620,6 +633,12 @@ test('celestial interpolation changes only SVG between committed minutes and res
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect.poll(()=>page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
   await page.clock.runFor(0)
+  // Media emulation changes matchMedia before its change listener/Vue render.
+  // Wait for the accepted committed target without advancing animation time;
+  // an unhandled reduced-motion change cannot satisfy this while clocks pause.
+  const frame=(await page.locator('.svg-scene-art').boundingBox())!
+  const target=sceneCelestialBody(sceneCamera(frame.width,frame.height,'store'),'store',committed.hour).x
+  await expect.poll(x).toBe(target)
   const snapped=await x()
   await page.clock.runFor(100)
   expect(await x()).toBe(snapped)

@@ -1,6 +1,8 @@
+import { cashDialog } from './hud-helpers'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, normalizeGame, type GameState } from '../../src/game-core/game-state'
 import { seed, stored, tabTo } from './audit-helpers'
 
@@ -150,10 +152,12 @@ test('пауза сохраняет оставшееся время подход
   await setup(page,state)
   await page.clock.fastForward(60_000)
   const first=page.locator('[data-visit-id="pause-visit-0"]')
+  const second=page.locator('[data-visit-id="pause-visit-1"]')
   await expect(first).toHaveAttribute('data-visit-phase','approach')
   const committed=await stored(page)
   expect(committed.visitors.every((visit:{status:string}) => visit.status==='completed')).toBe(true)
-  await page.clock.fastForward(400)
+  await page.clock.runFor(400)
+  await expect(second).toHaveCount(0)
   await openMenu(page)
   await expect.poll(() => first.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('paused')
   const transform=await first.evaluate(element => getComputedStyle(element).transform)
@@ -163,27 +167,36 @@ test('пауза сохраняет оставшееся время подход
   expect(await stored(page)).toEqual(committed)
   await menu(page).getByRole('button', { name:'Продолжить игру', exact:true }).click()
   await hidden(page,menu(page))
-  await page.clock.fastForward(1000)
+  // Starts are staggered by 500 ms, independently of the first visit's phases.
+  // Pausing after 400 ms retains the cooldown's remaining 100 ms as well.
+  await page.clock.runFor(99)
+  await expect(second).toHaveCount(0)
+  await page.clock.runFor(1)
+  await expect(second).toHaveAttribute('data-visit-phase','approach')
+  await page.clock.runFor(900)
   await expect(first).toHaveAttribute('data-visit-phase','approach')
-  await page.clock.fastForward(100)
+  await expect(second).toHaveAttribute('data-visit-phase','approach')
+  await page.clock.runFor(100)
   await expect(first).toHaveAttribute('data-visit-phase','waiting')
-  await page.clock.fastForward(500)
+  await page.clock.runFor(500)
   await openMenu(page)
   await page.clock.fastForward(5*60_000)
   await expect(first).toHaveAttribute('data-visit-phase','waiting')
+  await expect(second).toHaveAttribute('data-visit-phase','waiting')
   expect(await stored(page)).toEqual(committed)
   await page.keyboard.press('Escape')
   await hidden(page,menu(page))
-  await page.clock.fastForward(999)
+  await page.clock.runFor(999)
   await expect(first).toHaveAttribute('data-visit-phase','waiting')
-  await page.clock.fastForward(1)
+  await page.clock.runFor(1)
   await expect(first).toHaveAttribute('data-visit-phase','leave')
-  await page.clock.fastForward(1500)
+  await page.clock.runFor(1500)
   await expect(first).toHaveCount(0)
-  const second=page.locator('[data-visit-id="pause-visit-1"]')
-  await expect(second).toHaveAttribute('data-visit-phase','approach')
-  // Run each nested phase timer; fastForward intentionally fires each timer only once.
-  await page.clock.runFor(1500+1500+1500)
+  await expect(second).toHaveAttribute('data-visit-phase','leave')
+  // The second visit started 500 ms later and retains that independent remainder.
+  await page.clock.runFor(499)
+  await expect(second).toHaveAttribute('data-visit-phase','leave')
+  await page.clock.runFor(1)
   await expect(page.locator('[data-visit-id]')).toHaveCount(0)
   expect(await stored(page)).toEqual(committed)
   await page.reload()
@@ -276,7 +289,7 @@ test('устаревшая вкладка не возвращает удалён
   await hidden(page,confirm)
   const initial=await assertInitial(page,before.revision)
   await second.locator('#cash-hud-launcher').click()
-  await shown(second,second.getByRole('dialog', { name:'Касса · Север', exact:true }))
+  await shown(second,cashDialog(second))
   await second.getByRole('button', { name:'Пополнить кассу', exact:true }).click()
   const transfer=second.getByRole('dialog', { name:'Пополнить кассу', exact:true })
   await shown(second,transfer)

@@ -68,7 +68,7 @@ const createVisible = ref(false), deleteVisible = ref(false)
 const productId = ref<string | null>(null)
 const hour = ref('10:00'), minimum = ref<number | string | null>(10), quantity = ref<number | string | null>(1)
 const legacyHour = ref('10:00'), legacyMinimum = ref<number | string | null>(10)
-const deletion = ref<{ id:string; product:string; legacy:boolean } | null>(null)
+const deletion = ref<{ id:string; product:string; locationName:string; legacy:boolean } | null>(null)
 type Operation = { area:string; kind:'create'|'delete'|'list'; previous:ActionFeedback | undefined }
 const operation = ref<Operation | null>(null)
 const error = ref('')
@@ -92,7 +92,7 @@ function openCreate():void {
 function openDelete(rule?:ReplenishmentRule):void {
   if (props.busy || !location.value) return
   captureOpener()
-  deletion.value = rule ? { id:rule.id, product:productName(rule.productId), legacy:false } : { id:location.value.id!, product:'Старое динамическое правило', legacy:true }
+  deletion.value = rule ? { id:rule.id, product:productName(rule.productId), locationName:location.value.name ?? 'Точка', legacy:false } : { id:location.value.id!, product:'Старое динамическое правило', locationName:location.value.name ?? 'Точка', legacy:true }
   error.value = ''; operation.value = null; deleteVisible.value = true
 }
 async function restoreFocus():Promise<void> {
@@ -229,8 +229,8 @@ watch(visible, isVisible => {
       <q-dialog v-model="deleteVisible" :persistent="busy && operation?.kind === 'delete'" aria-labelledby="delete-rule-title" @hide="didHide">
         <!-- Confirmation composition: bounded width with the standard dialog margins. -->
         <q-card class="hud-dialog column no-wrap" style="width:560px">
-          <DialogHeader title-id="delete-rule-title" autofocus :disabled="busy">Удалить правило заказа</DialogHeader>
-          <q-card-section class="col scroll"><p>Созданные заказы, резерв и история сохранятся.</p><q-banner v-if="error" ref="deleteError" role="alert" tabindex="-1" class="bg-red-1 text-negative">{{ error }}</q-banner></q-card-section>
+          <DialogHeader title-id="delete-rule-title" autofocus :disabled="busy">Удалить правило автозаказа?</DialogHeader>
+          <q-card-section class="col scroll"><p>{{ deletion?.product }} · {{ deletion?.locationName }}</p><p>Созданные заказы, резерв и история сохранятся.</p><q-banner v-if="error" ref="deleteError" role="alert" tabindex="-1" class="bg-red-1 text-negative">{{ error }}</q-banner></q-card-section>
           <q-card-actions align="right" class="col-auto"><q-btn flat label="Отмена" color="primary" padding="12px 16px" :disable="busy" v-close-popup /><q-btn label="Удалить" color="negative" padding="12px 16px" :loading="busy && operation?.kind === 'delete'" :disable="busy" @click="remove" /></q-card-actions>
         </q-card>
       </q-dialog>

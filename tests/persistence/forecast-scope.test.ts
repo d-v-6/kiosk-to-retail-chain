@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GameService } from '../../src/app/game-service'
 import { applyAction } from '../../src/game-core/actions'
 import { forecastEvidence } from '../../src/game-core/forecast-evidence'
-import { demoConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame, type GameState } from '../../src/game-core/game-state'
 import type { GameRepository } from '../../src/persistence/game-repository'
 

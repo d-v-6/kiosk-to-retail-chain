@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { applyAction } from '../../src/game-core/actions'
-import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
+import { type GameConfig } from '../../src/game-core/game-config'
+import { contractDemoConfig as demoConfig } from '../fixtures/retail-contract-config'
 import { newGame } from '../../src/game-core/game-state'
 import { seed, stored } from './audit-helpers'
+import { waitForDialogGeometry } from './dialog-geometry'
 
 const config:GameConfig = {
   ...demoConfig, expenses:{ kiosk:[], store:[] },
@@ -11,6 +13,7 @@ const config:GameConfig = {
 }
 
 async function hoverVisiblePart(page:Page, region:Locator, parent:Locator) {
+  await waitForDialogGeometry(region)
   const outer = await parent.boundingBox()
   const inner = await region.boundingBox()
   expect(outer).not.toBeNull()

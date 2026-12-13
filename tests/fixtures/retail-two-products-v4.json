@@ -1,0 +1,549 @@
+{
+  "version": 4,
+  "revision": 8,
+  "day": 2,
+  "hour": 9,
+  "minute": 540,
+  "owner": 100,
+  "location": {
+    "id": "location-1",
+    "name": "Старая точка",
+    "palette": {
+      "wall": "hsl(138 42% 86%)",
+      "roof": "hsl(166 45% 43%)",
+      "accent": "hsl(328 38% 36%)"
+    },
+    "openedDay": 0,
+    "demandStartDay": 0,
+    "level": "kiosk",
+    "levelStartDay": 0,
+    "accruals": [],
+    "cash": 752.5,
+    "reserved": 84,
+    "lots": [],
+    "orders": [
+      {
+        "id": "order-3-0",
+        "quantity": 6,
+        "amount": 36,
+        "arrivalDay": 1,
+        "status": "delivered",
+        "source": "manual",
+        "createdDay": 0,
+        "createdHour": 8.5,
+        "lines": [
+          {
+            "productId": "water",
+            "quantity": 4,
+            "unitPrice": 5
+          },
+          {
+            "productId": "juice",
+            "quantity": 2,
+            "unitPrice": 8
+          }
+        ]
+      },
+      {
+        "id": "order-6-1",
+        "quantity": 3,
+        "amount": 18,
+        "arrivalDay": 2,
+        "status": "delivered",
+        "source": "manual",
+        "createdDay": 1,
+        "createdHour": 9,
+        "lines": [
+          {
+            "productId": "water",
+            "quantity": 3,
+            "unitPrice": 6
+          }
+        ]
+      },
+      {
+        "id": "auto-8-2",
+        "quantity": 4,
+        "amount": 20,
+        "arrivalDay": 3,
+        "status": "planned",
+        "source": "auto",
+        "createdDay": 2,
+        "createdHour": 9,
+        "explanation": "День 2, 09:00 · спрос 0.00/день, до поставки 0, в пути 0, остаток 6, прогноз 6, минимум 10 · Источник: стартовый прогноз; старт 0; день 0: продано 0, не хватило 0, спрос 0; день 1: продано 1, не хватило 0, спрос 1; сброса не было",
+        "forecast": {
+          "version": 1,
+          "day": 2,
+          "hour": 9,
+          "arrivalDay": 3,
+          "daily": {
+            "source": "initial",
+            "initial": 0,
+            "value": 0,
+            "days": [
+              {
+                "day": 0,
+                "sold": 0,
+                "unfulfilled": 0,
+                "total": 0
+              },
+              {
+                "day": 1,
+                "sold": 1,
+                "unfulfilled": 0,
+                "total": 1
+              }
+            ],
+            "resetDay": null,
+            "eligibleFromDay": 0,
+            "windowStartDay": 0,
+            "windowEndDay": 1
+          },
+          "demandUntilArrival": 0,
+          "inbound": 0,
+          "stock": 6,
+          "projected": 6,
+          "minimum": 10,
+          "quantity": 4,
+          "unitPrice": 5
+        },
+        "lines": [
+          {
+            "productId": "water",
+            "quantity": 4,
+            "unitPrice": 5
+          }
+        ]
+      },
+      {
+        "id": "auto-8-3",
+        "quantity": 8,
+        "amount": 64,
+        "arrivalDay": 3,
+        "status": "planned",
+        "source": "auto",
+        "createdDay": 2,
+        "createdHour": 9,
+        "explanation": "День 2, 09:00 · спрос 0.00/день, до поставки 0, в пути 0, остаток 2, прогноз 2, минимум 10 · Источник: стартовый прогноз; старт 0; день 0: продано 0, не хватило 0, спрос 0; день 1: продано 0, не хватило 0, спрос 0; сброса не было",
+        "forecast": {
+          "version": 1,
+          "day": 2,
+          "hour": 9,
+          "arrivalDay": 3,
+          "daily": {
+            "source": "initial",
+            "initial": 0,
+            "value": 0,
+            "days": [
+              {
+                "day": 0,
+                "sold": 0,
+                "unfulfilled": 0,
+                "total": 0
+              },
+              {
+                "day": 1,
+                "sold": 0,
+                "unfulfilled": 0,
+                "total": 0
+              }
+            ],
+            "resetDay": null,
+            "eligibleFromDay": 0,
+            "windowStartDay": 0,
+            "windowEndDay": 1
+          },
+          "demandUntilArrival": 0,
+          "inbound": 0,
+          "stock": 2,
+          "projected": 2,
+          "minimum": 10,
+          "quantity": 8,
+          "unitPrice": 8
+        },
+        "lines": [
+          {
+            "productId": "juice",
+            "quantity": 8,
+            "unitPrice": 8
+          }
+        ]
+      }
+    ],
+    "lastManualSale": {
+      "day": 1,
+      "hour": 9
+    },
+    "demand": [],
+    "automation": {
+      "enabled": false,
+      "hour": 9,
+      "minimum": 10,
+      "lastCheckedDay": 2
+    },
+    "purchasePrice": 5,
+    "salePrice": 20,
+    "replenishmentRules": [],
+    "products": [
+      {
+        "productId": "water",
+        "lots": [
+          {
+            "quantity": 3,
+            "price": 5
+          },
+          {
+            "quantity": 3,
+            "price": 6
+          }
+        ],
+        "currentMarkup": 30,
+        "futureMarkup": 40,
+        "demand": [
+          {
+            "day": 1,
+            "sold": 1,
+            "unfulfilled": 0
+          }
+        ]
+      },
+      {
+        "productId": "juice",
+        "lots": [
+          {
+            "quantity": 2,
+            "price": 8
+          }
+        ],
+        "currentMarkup": 30,
+        "futureMarkup": 30,
+        "demand": []
+      }
+    ],
+    "popularity": 100
+  },
+  "entries": [
+    {
+      "kind": "Открытие",
+      "amount": 100,
+      "quantity": 0,
+      "cashDelta": 0,
+      "stockDelta": 0,
+      "detail": "Вложение владельца",
+      "locationId": "location-1",
+      "id": "000000000001-00000000",
+      "day": 0,
+      "hour": 8.5
+    },
+    {
+      "kind": "Пополнение",
+      "amount": 800,
+      "quantity": 0,
+      "cashDelta": 800,
+      "stockDelta": 0,
+      "detail": "Перевод владельца",
+      "locationId": "location-1",
+      "id": "000000000002-00000001",
+      "day": 0,
+      "hour": 8.5
+    },
+    {
+      "kind": "Поставка",
+      "product": "water",
+      "productId": "water",
+      "amount": 20,
+      "quantity": 4,
+      "cashDelta": -20,
+      "stockDelta": 4,
+      "detail": "order-3-0",
+      "locationId": "location-1",
+      "id": "000000000004-00000002",
+      "day": 1,
+      "hour": 9
+    },
+    {
+      "kind": "Поставка",
+      "product": "juice",
+      "productId": "juice",
+      "amount": 16,
+      "quantity": 2,
+      "cashDelta": -16,
+      "stockDelta": 2,
+      "detail": "order-3-0",
+      "locationId": "location-1",
+      "id": "000000000004-00000003",
+      "day": 1,
+      "hour": 9
+    },
+    {
+      "kind": "Продажа",
+      "product": "Вода",
+      "productId": "water",
+      "amount": 6.5,
+      "quantity": 1,
+      "cashDelta": 6.5,
+      "stockDelta": -1,
+      "detail": "Себестоимость 5",
+      "locationId": "location-1",
+      "id": "000000000005-00000004",
+      "day": 1,
+      "hour": 9
+    },
+    {
+      "kind": "Поставка",
+      "product": "water",
+      "productId": "water",
+      "amount": 18,
+      "quantity": 3,
+      "cashDelta": -18,
+      "stockDelta": 3,
+      "detail": "order-6-1",
+      "locationId": "location-1",
+      "id": "000000000007-00000005",
+      "day": 2,
+      "hour": 9
+    }
+  ],
+  "lastManualSale": {
+    "day": 1,
+    "hour": 9,
+    "locationId": "location-1"
+  },
+  "visitors": [
+    {
+      "id": "old-empty-visit",
+      "locationId": "location-1",
+      "day": 1,
+      "minute": 600,
+      "status": "completed",
+      "result": {
+        "outcome": "no-demand",
+        "items": [],
+        "amount": 0,
+        "entryIds": []
+      }
+    }
+  ],
+  "randomState": 2332836374,
+  "eventCursor": 3420,
+  "locations": [
+    {
+      "id": "location-1",
+      "name": "Старая точка",
+      "palette": {
+        "wall": "hsl(138 42% 86%)",
+        "roof": "hsl(166 45% 43%)",
+        "accent": "hsl(328 38% 36%)"
+      },
+      "openedDay": 0,
+      "demandStartDay": 0,
+      "level": "kiosk",
+      "levelStartDay": 0,
+      "accruals": [],
+      "cash": 752.5,
+      "reserved": 84,
+      "lots": [],
+      "orders": [
+        {
+          "id": "order-3-0",
+          "quantity": 6,
+          "amount": 36,
+          "arrivalDay": 1,
+          "status": "delivered",
+          "source": "manual",
+          "createdDay": 0,
+          "createdHour": 8.5,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4,
+              "unitPrice": 5
+            },
+            {
+              "productId": "juice",
+              "quantity": 2,
+              "unitPrice": 8
+            }
+          ]
+        },
+        {
+          "id": "order-6-1",
+          "quantity": 3,
+          "amount": 18,
+          "arrivalDay": 2,
+          "status": "delivered",
+          "source": "manual",
+          "createdDay": 1,
+          "createdHour": 9,
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 3,
+              "unitPrice": 6
+            }
+          ]
+        },
+        {
+          "id": "auto-8-2",
+          "quantity": 4,
+          "amount": 20,
+          "arrivalDay": 3,
+          "status": "planned",
+          "source": "auto",
+          "createdDay": 2,
+          "createdHour": 9,
+          "explanation": "День 2, 09:00 · спрос 0.00/день, до поставки 0, в пути 0, остаток 6, прогноз 6, минимум 10 · Источник: стартовый прогноз; старт 0; день 0: продано 0, не хватило 0, спрос 0; день 1: продано 1, не хватило 0, спрос 1; сброса не было",
+          "forecast": {
+            "version": 1,
+            "day": 2,
+            "hour": 9,
+            "arrivalDay": 3,
+            "daily": {
+              "source": "initial",
+              "initial": 0,
+              "value": 0,
+              "days": [
+                {
+                  "day": 0,
+                  "sold": 0,
+                  "unfulfilled": 0,
+                  "total": 0
+                },
+                {
+                  "day": 1,
+                  "sold": 1,
+                  "unfulfilled": 0,
+                  "total": 1
+                }
+              ],
+              "resetDay": null,
+              "eligibleFromDay": 0,
+              "windowStartDay": 0,
+              "windowEndDay": 1
+            },
+            "demandUntilArrival": 0,
+            "inbound": 0,
+            "stock": 6,
+            "projected": 6,
+            "minimum": 10,
+            "quantity": 4,
+            "unitPrice": 5
+          },
+          "lines": [
+            {
+              "productId": "water",
+              "quantity": 4,
+              "unitPrice": 5
+            }
+          ]
+        },
+        {
+          "id": "auto-8-3",
+          "quantity": 8,
+          "amount": 64,
+          "arrivalDay": 3,
+          "status": "planned",
+          "source": "auto",
+          "createdDay": 2,
+          "createdHour": 9,
+          "explanation": "День 2, 09:00 · спрос 0.00/день, до поставки 0, в пути 0, остаток 2, прогноз 2, минимум 10 · Источник: стартовый прогноз; старт 0; день 0: продано 0, не хватило 0, спрос 0; день 1: продано 0, не хватило 0, спрос 0; сброса не было",
+          "forecast": {
+            "version": 1,
+            "day": 2,
+            "hour": 9,
+            "arrivalDay": 3,
+            "daily": {
+              "source": "initial",
+              "initial": 0,
+              "value": 0,
+              "days": [
+                {
+                  "day": 0,
+                  "sold": 0,
+                  "unfulfilled": 0,
+                  "total": 0
+                },
+                {
+                  "day": 1,
+                  "sold": 0,
+                  "unfulfilled": 0,
+                  "total": 0
+                }
+              ],
+              "resetDay": null,
+              "eligibleFromDay": 0,
+              "windowStartDay": 0,
+              "windowEndDay": 1
+            },
+            "demandUntilArrival": 0,
+            "inbound": 0,
+            "stock": 2,
+            "projected": 2,
+            "minimum": 10,
+            "quantity": 8,
+            "unitPrice": 8
+          },
+          "lines": [
+            {
+              "productId": "juice",
+              "quantity": 8,
+              "unitPrice": 8
+            }
+          ]
+        }
+      ],
+      "lastManualSale": {
+        "day": 1,
+        "hour": 9
+      },
+      "demand": [],
+      "automation": {
+        "enabled": false,
+        "hour": 9,
+        "minimum": 10,
+        "lastCheckedDay": 2
+      },
+      "purchasePrice": 5,
+      "salePrice": 20,
+      "replenishmentRules": [],
+      "products": [
+        {
+          "productId": "water",
+          "lots": [
+            {
+              "quantity": 3,
+              "price": 5
+            },
+            {
+              "quantity": 3,
+              "price": 6
+            }
+          ],
+          "currentMarkup": 30,
+          "futureMarkup": 40,
+          "demand": [
+            {
+              "day": 1,
+              "sold": 1,
+              "unfulfilled": 0
+            }
+          ]
+        },
+        {
+          "productId": "juice",
+          "lots": [
+            {
+              "quantity": 2,
+              "price": 8
+            }
+          ],
+          "currentMarkup": 30,
+          "futureMarkup": 30,
+          "demand": []
+        }
+      ],
+      "popularity": 100
+    }
+  ],
+  "selectedLocationId": "location-1"
+}

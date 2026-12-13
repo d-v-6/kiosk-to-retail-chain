@@ -11,6 +11,7 @@ export interface SceneNoticeInput {
   textColor?:string
   duration?:number
   announcement?:string
+  compact?:boolean
 }
 export interface SceneNotice extends SceneNoticeInput {
   id:number
@@ -28,6 +29,7 @@ export function visitNoticeContent(result:VisitResult,money:(amount:number)=>str
   const caption=result.outcome==='purchase'?money(result.amount):undefined
   return {
     message,lines,...(caption===undefined?{}:{caption}),
+    ...(result.outcome==='no-demand'?{compact:true}:{}),
     announcement:[message,...lines,caption].filter(Boolean).join('. '),
     color:result.outcome==='purchase'?'positive':result.outcome==='unavailable'?'amber-8':'blue-8',
     textColor:'white',
