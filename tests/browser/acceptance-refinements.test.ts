@@ -95,7 +95,7 @@ for(const viewport of [{width:1440,height:900},{width:320,height:400}]) {
 for(const viewport of [{width:1440,height:900},{width:320,height:400}]) {
   test(`acceptance: upgrade shortage is dynamic, keyboard readable and cannot execute ${viewport.width}×${viewport.height}`,async({page})=>{
     await page.setViewportSize(viewport)
-    const settings:GameConfig={...config,expenses:{kiosk:[{name:'Ларёк — аренда',description:'Аренда',amount:3,periodDays:1}],store:[{name:'Магазин — аренда',description:'Аренда',amount:9,periodDays:1}]}}
+    const settings:GameConfig={...config,expenses:{kiosk:[{name:'Ларёк — аренда',description:'Аренда',min:33,max:37,periodDays:1}],store:[{name:'Магазин — аренда',description:'Аренда',min:105,max:115,periodDays:1}]}}
     await start(page,settings)
     await openInitialLocation(page)
     const empty=await stored(page)
@@ -105,8 +105,27 @@ for(const viewport of [{width:1440,height:900},{width:320,height:400}]) {
       await seed(page,state)
       await openHud(page,'Касса')
       const development=cashDialog(page).getByRole('region',{name:'Развитие точки',exact:true})
-      await expect(development.getByTestId('growth-current-level')).toContainText('Ларёк — аренда: 3 KRD')
-      await expect(development.getByTestId('growth-next-level')).toContainText('Магазин — аренда: 9 KRD')
+      for(const [testId,amounts] of [['growth-current-level',['33 KRD','37 KRD']],['growth-next-level',['105 KRD','115 KRD']]] as const) {
+        const card=development.getByTestId(testId)
+        await expect(card.getByText('Содержание:',{exact:true})).toBeVisible()
+        await expect(card.locator('.text-no-wrap')).toHaveText([...amounts])
+        await expect(card).toContainText(`${amounts[0]} – ${amounts[1]} в день`)
+        await card.scrollIntoViewIfNeeded()
+        const layout=await card.evaluate(element=>{
+          const label=Array.from(element.querySelectorAll('div')).find(item=>item.textContent==='Содержание:')!
+          const labelBox=label.getBoundingClientRect(),cardBox=element.getBoundingClientRect()
+          return {
+            fits:element.scrollWidth<=element.clientWidth,
+            labelAboveAmounts:Array.from(element.querySelectorAll('.text-no-wrap')).every(amount=>labelBox.bottom<=amount.getBoundingClientRect().top+.5),
+            amountsFit:Array.from(element.querySelectorAll('.text-no-wrap')).every(amount=>{
+              const range=document.createRange();range.selectNodeContents(amount)
+              const box=amount.getBoundingClientRect()
+              return range.getClientRects().length===1&&box.left>=cardBox.left&&box.right<=cardBox.right
+            })
+          }
+        })
+        expect(layout).toEqual({fits:true,labelAboveAmounts:true,amountsFit:true})
+      }
       await expect(development.getByText('Текущий уровень',{exact:true})).toBeVisible()
       await expect(development.getByText('Следующий уровень',{exact:true})).toBeVisible()
       await expect(development.getByText(/После улучшения оставьте деньги/)).toHaveCount(0)
@@ -146,7 +165,8 @@ for(const viewport of [{width:1440,height:900},{width:320,height:400}]) {
     const upgraded=await stored(page)
     expect(upgraded.location).toMatchObject({cash:0,level:'store',id:empty.location.id,name:empty.location.name,palette:empty.location.palette})
     expect(upgraded.entries.filter((entry:{kind:string})=>entry.kind==='Улучшение')).toHaveLength(1)
-    await expect(development.getByTestId('growth-current-level')).toContainText('Магазин — аренда: 9 KRD')
+    await expect(development.getByTestId('growth-current-level')).toContainText('105 KRD – 115 KRD в день')
+    await expect(development.getByTestId('growth-current-level').getByText('Содержание:',{exact:true})).toBeVisible()
     await expect(development.getByTestId('growth-next-level')).toHaveCount(0)
     await expect(development.getByRole('button',{name:/Улучшить/})).toHaveCount(0)
     await closeHud(page);await page.reload()

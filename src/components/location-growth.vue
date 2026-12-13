@@ -25,10 +25,9 @@ const reason=computed(()=>{
   return eligibility.value.reason
 })
 function money(value:number):string {return `${formatMoney(value)} ${props.config.retail?.currency??'KRD'}`}
-function expenseDescription(rule:(typeof targetExpenses.value)[number]):string {
-  const amount=rule.amount !== undefined ? money(rule.amount) : rule.min !== undefined && rule.max !== undefined
-    ? `${money(rule.min)} – ${money(rule.max)}` : 'по правилам точки'
-  return `${rule.name}: ${amount} ${rule.periodDays === 1 ? 'в день' : `каждые ${rule.periodDays} дн.`}`
+function expenseAmounts(rule:(typeof targetExpenses.value)[number]):string[] {
+  return rule.amount !== undefined ? [money(rule.amount)] : rule.min !== undefined && rule.max !== undefined
+    ? [money(rule.min), money(rule.max)] : ['по правилам точки']
 }
 function upgrade():void {
   if(props.busy||!eligibility.value.allowed)return
@@ -44,7 +43,12 @@ function upgrade():void {
           <q-card-section><div class="text-body2 text-grey-7">Текущий уровень</div><div class="text-subtitle1 text-weight-medium">{{ currentName }}</div></q-card-section>
           <template v-if="currentExpenses.length">
             <q-separator />
-            <q-card-section class="text-body2 text-grey-8"><div v-for="(expense, index) in currentExpenses" :key="index">{{ expenseDescription(expense) }}</div></q-card-section>
+            <q-card-section class="text-body2 text-grey-8">
+              <div v-for="(expense, index) in currentExpenses" :key="index">
+                <div>Содержание:</div>
+                <div><template v-for="(amount, amountIndex) in expenseAmounts(expense)" :key="amountIndex"><template v-if="amountIndex"> – </template><span class="text-no-wrap">{{ amount }}</span></template> {{ expense.periodDays === 1 ? 'в день' : `каждые ${expense.periodDays} дн.` }}</div>
+              </div>
+            </q-card-section>
           </template>
         </q-card>
       </div>
@@ -57,7 +61,12 @@ function upgrade():void {
           <q-card-section><div class="text-body2 text-grey-7">Следующий уровень</div><div class="text-subtitle1 text-weight-medium text-primary">{{ targetName }}</div></q-card-section>
           <template v-if="targetExpenses.length">
             <q-separator />
-            <q-card-section class="text-body2 text-grey-8"><div v-for="(expense, index) in targetExpenses" :key="index">{{ expenseDescription(expense) }}</div></q-card-section>
+            <q-card-section class="text-body2 text-grey-8">
+              <div v-for="(expense, index) in targetExpenses" :key="index">
+                <div>Содержание:</div>
+                <div><template v-for="(amount, amountIndex) in expenseAmounts(expense)" :key="amountIndex"><template v-if="amountIndex"> – </template><span class="text-no-wrap">{{ amount }}</span></template> {{ expense.periodDays === 1 ? 'в день' : `каждые ${expense.periodDays} дн.` }}</div>
+              </div>
+            </q-card-section>
           </template>
         </q-card>
       </div>

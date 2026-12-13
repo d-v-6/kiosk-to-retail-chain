@@ -131,7 +131,7 @@ watch(() => props.busy, busy => { if (!busy) void restoreTransferFocus() })
             </div>
             <action-feedback v-if="!transferVisible" id="cash-feedback" :feedback="feedback?.type === 'error' ? feedback : undefined" />
           </section>
-          <q-separator class="q-my-md" />
+          <div class="q-pt-md" aria-hidden="true" />
           <LocationGrowth :state="state" :config="config" :busy="busy" :feedback="growthFeedback" :pending="growthPending" @action="(action, message) => emit('action', action, message)" />
         </template>
         <q-banner v-else class="bg-grey-2">Сначала откройте торговую точку.</q-banner>
