@@ -190,7 +190,7 @@ test('кнопка открытия на сцене доступна на кор
   await page.setViewportSize({ width:320, height:400 })
   await setupCash(page, false)
   const scene = page.getByTestId('store-scene')
-  const open = page.getByRole('button', { name:'Открыть ларёк', exact:true })
+  const open = page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ })
   await expect(open).toBeVisible()
   await expect(scene).toContainText(/100\s*KRD/)
   const [sceneBox, buttonBox] = await Promise.all([scene.boundingBox(), open.boundingBox()])

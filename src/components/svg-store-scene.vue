@@ -149,8 +149,7 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
 .svg-store-scene{position:relative;min-height:0;min-width:0;display:flex;overflow:hidden}
 .svg-scene-art{display:block;width:100%;height:100%;min-height:0;flex:1;pointer-events:none}
 .svg-scene-opening{position:absolute;z-index:2;width:min(300px,calc(100% - 16px));overflow:auto;overscroll-behavior:contain;scroll-padding-block:8px}
-.svg-scene-opening :deep(.opening-card){padding:12px;max-width:none}
-.svg-scene-opening :deep(.opening-card>p){font-size:12px;line-height:1.35;margin-bottom:8px}
+.svg-scene-opening :deep(.opening-card){max-width:none}
 .svg-scene-opening :deep(.q-btn){min-height:44px}
 .svg-scene-opening :deep(.q-banner){padding:8px;min-height:0}
 .svg-scene-opening :deep(.q-banner__content){font-size:12px;line-height:1.35}

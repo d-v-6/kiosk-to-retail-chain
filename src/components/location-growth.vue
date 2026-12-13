@@ -15,7 +15,7 @@ const currentName=computed(()=>levelDescriptor(props.config,props.state.location
 const currentExpenses=computed(()=>levelDescriptor(props.config,props.state.location?.level??'kiosk').expenses)
 const targetName=computed(()=>eligibility.value.transition ? levelDescriptor(props.config,eligibility.value.transition.to).name : '')
 const targetExpenses=computed(()=>eligibility.value.transition ? levelDescriptor(props.config,eligibility.value.transition.to).expenses : [])
-const upgradeLabel=computed(()=>targetName.value==='Магазин' ? 'Улучшить до магазина' : `Улучшить до «${targetName.value}»`)
+const upgradeLabel=computed(()=>eligibility.value.transition ? `Улучшить до ${targetName.value} (${money(eligibility.value.transition.cost)})` : '')
 const reason=computed(()=>{
   if(eligibility.value.reason==='Точка уже улучшена')return null
   if(eligibility.value.reason==='Недостаточно свободных денег в кассе'&&eligibility.value.transition){
@@ -38,38 +38,34 @@ function upgrade():void {
 
 <template>
   <section class="location-growth" aria-label="Развитие точки" :aria-busy="pending">
-    <div class="row items-stretch q-col-gutter-md location-growth-levels">
-      <div :class="eligibility.transition ? 'col-12 col-sm-auto' : 'col-12'">
-        <q-card flat bordered class="full-height">
-          <q-card-section style="padding: 12px 16px"><div class="text-body2 text-grey-7 text-no-wrap">Текущий уровень</div><div class="text-body1 text-weight-medium text-no-wrap">{{ currentName }}</div></q-card-section>
+    <div class="row items-stretch q-col-gutter-sm">
+      <div :class="eligibility.transition ? 'col-12 col-sm' : 'col-12'">
+        <q-card flat bordered class="full-height" data-testid="growth-current-level">
+          <q-card-section><div class="text-body2 text-grey-7">Текущий уровень</div><div class="text-subtitle1 text-weight-medium">{{ currentName }}</div></q-card-section>
+          <template v-if="currentExpenses.length">
+            <q-separator />
+            <q-card-section class="text-body2 text-grey-8"><div v-for="(expense, index) in currentExpenses" :key="index">{{ expenseDescription(expense) }}</div></q-card-section>
+          </template>
         </q-card>
       </div>
-      <div v-if="eligibility.transition" class="col-12 col-sm">
-        <q-btn class="full-width full-height" no-caps no-wrap color="primary" padding="12px 16px" :loading="pending" :disable="busy || !eligibility.allowed" :aria-describedby="reason ? 'upgrade-reason' : undefined" @click="upgrade">
-          <q-icon name="sym_r_trending_up" size="48px" class="q-mr-md" aria-hidden="true" />
-          <span class="column items-start"><span class="text-body2">Улучшить до</span><span class="text-body1 text-weight-medium">{{ targetName }} ({{ money(eligibility.transition.cost) }})</span></span>
-        </q-btn>
+      <div v-if="eligibility.transition" class="col-12 col-sm-auto self-center text-center" aria-hidden="true">
+        <q-icon class="gt-xs" name="sym_r_east" size="24px" color="primary" />
+        <q-icon class="lt-sm" name="sym_r_south" size="24px" color="primary" />
       </div>
-      <!-- Previous presentation retained for rollback:
-      <q-icon v-if="eligibility.transition" class="col-auto self-center location-growth-arrow" name="sym_r_east" size="42px" color="primary" aria-hidden="true" />
-      <q-card v-if="eligibility.transition" flat bordered class="col text-primary" style="border-color: currentColor">
-        <q-card-section class="q-pa-sm"><div class="text-body2 text-no-wrap">Следующий уровень</div><div class="text-body1 text-weight-medium text-no-wrap">{{ targetName }}</div></q-card-section>
-      </q-card>
-      -->
+      <div v-if="eligibility.transition" class="col-12 col-sm">
+        <q-card flat bordered class="full-height bg-blue-1" data-testid="growth-next-level">
+          <q-card-section><div class="text-body2 text-grey-7">Следующий уровень</div><div class="text-subtitle1 text-weight-medium text-primary">{{ targetName }}</div></q-card-section>
+          <template v-if="targetExpenses.length">
+            <q-separator />
+            <q-card-section class="text-body2 text-grey-8"><div v-for="(expense, index) in targetExpenses" :key="index">{{ expenseDescription(expense) }}</div></q-card-section>
+          </template>
+        </q-card>
+      </div>
     </div>
-    <div v-if="currentExpenses.length" class="text-body2 text-grey-8 q-mt-sm">
-      <div>Расходы текущего уровня:</div>
-      <div v-for="(expense, index) in currentExpenses" :key="index">{{ expenseDescription(expense) }}</div>
+    <div v-if="eligibility.transition" class="q-mt-md" data-testid="upgrade-control" :tabindex="reason ? 0 : undefined" :role="reason ? 'group' : undefined" :aria-label="reason ? `${upgradeLabel}. Недоступно` : undefined" :aria-description="reason ?? undefined">
+      <q-btn class="full-width" no-caps color="primary" padding="12px 16px" :label="upgradeLabel" :loading="pending" :disable="busy || !eligibility.allowed" :aria-describedby="reason ? 'upgrade-reason' : undefined" @click="upgrade" />
+      <template v-if="reason"><span id="upgrade-reason" class="sr-only">{{ reason }}</span><q-tooltip>{{ reason }}</q-tooltip></template>
     </div>
-    <div v-if="eligibility.transition && targetExpenses.length" class="text-body2 text-grey-8 q-mt-sm">
-      <div>Расходы следующего уровня:</div>
-      <div v-for="(expense, index) in targetExpenses" :key="index">{{ expenseDescription(expense) }}</div>
-      <div>После улучшения оставьте деньги на закупки и регулярные расходы.</div>
-    </div>
-    <!-- Previous upgrade control retained for rollback:
-    <q-btn v-if="eligibility.transition" class="full-width" no-caps color="primary" padding="12px 16px" :loading="pending" :disable="busy || !eligibility.allowed" :aria-describedby="reason ? 'upgrade-reason' : undefined" @click="upgrade">{{ upgradeLabel }} · {{ money(eligibility.transition.cost) }}</q-btn>
-    -->
-    <p v-if="reason" id="upgrade-reason" class="text-body2 text-grey-8 q-mb-none" :class="eligibility.transition ? 'q-mt-sm' : 'q-mt-none'">{{ reason }}</p>
     <action-feedback id="growth-feedback" :feedback="feedback" :pending="pending" />
   </section>
 </template>

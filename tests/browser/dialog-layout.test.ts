@@ -64,7 +64,7 @@ for (const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, {
     await page.addInitScript(value => { (window as Window & { __retailTestConfig?:unknown }).__retailTestConfig=value }, config)
     await page.goto('/')
     await expect(page.getByTestId('owner')).toHaveText('1000')
-    await page.getByRole('button', { name:'Открыть ларёк', exact:true }).click()
+    await page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ }).click()
     await closeDialog(await boundedDialog(page, 'Открыть точку'))
     let state = applyAction(newGame(config.ownerStart), { type:'open', name:'Точка 1' }, config)
     state = applyAction(state, { type:'create-replenishment-rule', locationId:state.selectedLocationId!, productId:'water', hour:10, minimum:10, quantity:1, active:true }, config)

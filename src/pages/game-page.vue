@@ -466,10 +466,10 @@ onBeforeUnmount(() => {
               <q-btn v-if="config.retail?.products.length" id="products-launcher" class="bg-white" color="primary" outline no-caps :dense="compact" aria-label="Товары" aria-haspopup="dialog" @click="productsDialog = true"><q-icon class="q-ml-sm" name="sym_r_inventory_2" aria-hidden="true" /><span class="scene-action-copy q-mr-sm">Товары</span><q-tooltip>Товары</q-tooltip></q-btn>
               <q-btn v-if="!config.retail" id="trade-launcher" class="bg-white" color="primary" outline no-caps :dense="compact" aria-label="Торговля" aria-haspopup="dialog" @click="tradeDialog = true"><q-icon class="q-ml-sm" name="sym_r_storefront" aria-hidden="true" /><span class="scene-action-copy q-mr-sm">Торговля</span><q-tooltip>Торговля</q-tooltip></q-btn>
               <q-btn v-if="!config.retail" class="bg-white" color="primary" outline no-caps :dense="compact" aria-label="Автозаказ" aria-haspopup="dialog" @click="automationDialog = true"><q-icon class="q-ml-sm" name="sym_r_event_repeat" aria-hidden="true" /><span class="scene-action-copy q-mr-sm">Автозаказ</span><q-tooltip>Автозаказ</q-tooltip></q-btn>
-              <q-btn id="statistics-launcher" class="bg-white" color="primary" outline no-caps :dense="compact" aria-label="Статистика" aria-haspopup="dialog" @click="statisticsDialog = true"><q-icon class="q-ml-sm" name="sym_r_monitoring" aria-hidden="true" /><span class="scene-action-copy q-mr-sm">Статистика</span><q-tooltip>Статистика</q-tooltip></q-btn>
+              <q-btn v-if="state.location" id="statistics-launcher" class="bg-white" color="primary" outline no-caps :dense="compact" aria-label="Статистика" aria-haspopup="dialog" @click="statisticsDialog = true"><q-icon class="q-ml-sm" name="sym_r_monitoring" aria-hidden="true" /><span class="scene-action-copy q-mr-sm">Статистика</span><q-tooltip>Статистика</q-tooltip></q-btn>
             </template>
             <template v-if="!state.location" #opening>
-              <q-card flat class="q-pa-md opening-card bg-white text-grey-10"><p class="q-mb-md">Стоимость открытия — {{ money(config.openingCost) }}</p><q-btn id="open-location" class="full-width" label="Открыть ларёк" color="primary" :disable="busy" aria-haspopup="dialog" @click="openLocationDialog" /></q-card>
+              <q-card flat class="q-pa-md opening-card bg-white text-grey-10"><q-btn id="open-location" class="full-width" :label="`Открыть ларёк (${money(config.openingCost)})`" no-caps color="primary" padding="12px 16px" :disable="busy" aria-haspopup="dialog" @click="openLocationDialog" /></q-card>
             </template>
           </SvgStoreScene>
           </div>
@@ -489,7 +489,6 @@ onBeforeUnmount(() => {
               </q-form>
             </q-card>
           </q-dialog>
-          <nav v-if="!state.location" aria-label="Отчёты" class="row justify-end q-gutter-sm"><q-btn id="statistics-launcher" label="Статистика" flat color="primary" aria-haspopup="dialog" @click="statisticsDialog = true" /></nav>
           <action-feedback id="selection-feedback" :feedback="feedback.selection?.type==='error' ? feedback.selection : undefined" />
           <ProductTable v-model="productsDialog" :state="state" :config="config" :busy="busy" :pending="activeArea === 'set-markup'" :save-markup="saveProductMarkup" :order-product="orderProduct" v-bind="feedback['order-products'] ? { orderFeedback:feedback['order-products']! } : {}" :order-pending="activeArea === 'order-products'" @action="run" @order="productOrderDialog = true" @automation="automationDialog = true" />
           <ProductOrder v-model="productOrderDialog" :state="state" :config="config" :busy="busy" v-bind="feedback['order-products'] ? { feedback:feedback['order-products']! } : {}" :pending="activeArea === 'order-products'" @action="run" />

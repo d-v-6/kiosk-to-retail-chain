@@ -89,6 +89,7 @@ const arrivalTime=computed(()=>{const hour=props.config.retail?props.config.reta
      <q-banner v-if="preview.error" role="alert" class="bg-red-1 text-negative q-mt-md">{{ preview.error }}</q-banner>
      <q-card v-else-if="preview.data" flat bordered class="q-mt-md" data-testid="forecast-preview">
       <q-card-section class="q-pb-sm"><h3 class="text-subtitle1 text-weight-medium q-ma-none">Если заказать сейчас</h3><div class="text-caption text-grey-7">Возможная доставка: день {{ preview.data.arrival }}, {{ arrivalTime }}</div></q-card-section>
+      <q-separator />
       <q-list separator>
        <q-item><q-item-section>Ожидаемый спрос до доставки</q-item-section><q-item-section side>{{ quantity(preview.data.demand) }} шт.</q-item-section></q-item>
        <q-item><q-item-section>Уже в пути к этому дню</q-item-section><q-item-section side>{{ quantity(preview.data.incoming) }} шт.</q-item-section></q-item>
@@ -99,8 +100,12 @@ const arrivalTime=computed(()=>{const hour=props.config.retail?props.config.reta
       <q-separator />
       <q-card-section>
        <q-table ref="historyTable" class="dialog-data-table" v-if="rows.length" flat bordered :rows="rows" :columns="columns" row-key="day" :pagination="{rowsPerPage:0}" hide-bottom aria-label="История спроса"><template #body-cell-day="cell"><q-td :props="cell">{{ cell.row.day }} <span v-if="reset!==undefined&&cell.row.day<=reset" class="text-caption">(до сброса, не учитывается)</span></q-td></template></q-table>
-       <q-list dense class="q-mt-sm"><q-item><q-item-section>Стартовый прогноз</q-item-section><q-item-section side>{{ quantity(start) }} шт./день</q-item-section></q-item><q-item><q-item-section>Предыдущий прогноз</q-item-section><q-item-section side>{{ quantity(previous) }} шт./день</q-item-section></q-item><q-item v-if="reset!==undefined"><q-item-section>Последний сброс</q-item-section><q-item-section side>День {{ reset }}</q-item-section></q-item></q-list>
-       <p class="text-body2 q-mb-none">Спрос включает покупки и неудовлетворённые запросы. Среднее считается по трём завершённым дням, дни без спроса дают ноль. Учитывается история с дня {{ evidence.eligibleFromDay }}.</p>
+       <q-list dense class="q-mt-md">
+        <q-item class="q-px-none items-start"><q-item-section>Стартовый прогноз</q-item-section><q-item-section side>{{ quantity(start) }} шт./день</q-item-section></q-item>
+        <q-item class="q-px-none items-start"><q-item-section>Предыдущий прогноз</q-item-section><q-item-section side>{{ quantity(previous) }} шт./день</q-item-section></q-item>
+        <q-item v-if="reset!==undefined" class="q-px-none items-start"><q-item-section>Последний сброс</q-item-section><q-item-section side>День {{ reset }}</q-item-section></q-item>
+       </q-list>
+       <q-card flat class="bg-grey-2 q-mt-md"><q-card-section class="text-body2">Спрос включает покупки и неудовлетворённые запросы. Среднее считается по трём завершённым дням, дни без спроса дают ноль. Учитывается история с дня {{ evidence.eligibleFromDay }}.</q-card-section></q-card>
        <q-card v-if="forecastState.location?.automation&&preview.data?.quantity!==null&&preview.data" flat bordered class="q-mt-sm"><q-expansion-item label="Прежнее правило автозаказа"><q-separator /><q-card-section class="text-body2">Динамический расчёт прежнего правила: {{ quantity(preview.data.quantity!) }} шт. Современные правила заказывают фиксированное количество.</q-card-section></q-expansion-item></q-card>
       </q-card-section>
      </q-expansion-item></q-card>

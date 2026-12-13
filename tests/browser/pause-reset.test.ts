@@ -229,7 +229,7 @@ for(const viewport of [{ width:1440, height:900 }, { width:568, height:320 }]) {
     await visibleFocus(launcher(page))
     await page.reload()
     expect(await stored(page)).toEqual(initial)
-    await expect(page.getByRole('button', { name:'Открыть ларёк', exact:true })).toBeVisible()
+    await expect(page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ })).toBeVisible()
     await expect(page.getByTestId('game-clock')).toContainText('08:30')
   })
 }

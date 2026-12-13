@@ -28,6 +28,19 @@ export async function closeHud(page: Page) {
     await expect(page.locator('.q-dialog [class*="-leave-active"], .q-dialog [class*="-enter-active"]')).toHaveCount(0)
     const count=await page.getByRole('dialog').count()
     if(count===0)break
+    // Native Quasar tooltips own Escape while open. Dismiss that overlay
+    // first and require the underlying modal to stay open, then test its
+    // own Escape close instead of mistaking the tooltip for a modal failure.
+    const tooltip=page.getByRole('tooltip')
+    // The final Tab can focus the upgrade reason before its tooltip paints.
+    // Wait for that expected native overlay so Escape cannot race its mount.
+    const reasonHasKeyboardFocus=await page.getByTestId('upgrade-control').evaluateAll(elements=>elements.some(element=>element===document.activeElement&&element.matches(':focus-visible')&&element.hasAttribute('aria-description')))
+    if(reasonHasKeyboardFocus)await expect(tooltip).toBeVisible()
+    if(await tooltip.isVisible()) {
+      await page.keyboard.press('Escape')
+      await expect(tooltip).toHaveCount(0)
+      await expect(page.getByRole('dialog')).toHaveCount(count)
+    }
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(count-1)
   }
@@ -66,7 +79,7 @@ export async function openHud(page: Page, area: HudArea, keyboard = false) {
 
 /** Old end-to-end flows still open a real confirmed location through the UI. */
 export async function openInitialLocation(page:Page, touch=false, name='Точка 1') {
-  const launcher=page.getByRole('button',{name:'Открыть ларёк',exact:true})
+  const launcher=page.getByRole('button',{name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/})
   if(touch)await launcher.tap();else await launcher.click()
   const dialog=page.getByRole('dialog',{name:'Открыть точку',exact:true})
   await expect(dialog).toBeVisible()

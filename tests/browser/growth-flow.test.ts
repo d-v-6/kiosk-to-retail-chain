@@ -18,7 +18,7 @@ async function fillOpening(page: Page, name: string) {
   return dialog
 }
 async function firstLocation(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Открыть ларёк', exact: true }).click()
+  await page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ }).click()
   const dialog = await fillOpening(page, name)
   await dialog.getByRole('button', { name: /Открыть.*100/ }).click()
   await expect(dialog).toHaveCount(0)
@@ -96,7 +96,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await setup(page)
     const empty = await stored(page)
     await expect(page.getByLabel('Выбранная точка', { exact: true })).toBeVisible()
-    const launcher = page.getByRole('button', { name: 'Открыть ларёк', exact: true })
+    const launcher = page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ })
     await launcher.focus()
     await page.keyboard.press('Enter')
     let dialog = await fillOpening(page, 'Не сохранять')
@@ -122,7 +122,7 @@ test('ошибка записи открытия сохраняет имя и д
   await instrumentStorage(page)
   await setup(page)
   const before = await stored(page)
-  await page.getByRole('button', { name: 'Открыть ларёк', exact: true }).click()
+  await page.getByRole('button', { name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/ }).click()
   const dialog = await fillOpening(page, 'Имя после ошибки')
   await page.evaluate(() => { (window as Window & { __storageFault?: boolean }).__storageFault = true })
   await dialog.getByRole('button', { name: /Открыть.*100/ }).click()
@@ -197,7 +197,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:500},{width:568
     await expect(development.getByText(/Доступно в кассе:|резерв:/)).toHaveCount(0)
     const upgrade=development.getByRole('button',{name:/^Улучшить до\s*Магазин\s*\(200 KRD\)$/})
     await expect(upgrade).toBeDisabled()
-    await expect(dialog.getByText(/не хватает.*200|200.*не хватает/i)).toBeVisible()
+    await expect(upgrade).toHaveAccessibleDescription(/не хватает 200 KRD/i)
     expect(await stored(page)).toEqual(before)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)

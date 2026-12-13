@@ -24,7 +24,7 @@ async function submitOpening(page:Page,name='Точка 1') {
   await dialog.getByRole('button',{name:/^Открыть ·/}).click()
 }
 async function openLocation(page:Page,name='Точка 1',first=true) {
-  if(first)await page.getByRole('button',{name:'Открыть ларёк',exact:true}).click()
+  if(first)await page.getByRole('button',{name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/}).click()
   else {
     await closeHud(page)
     await page.getByLabel('Выбранная точка',{exact:true}).click()
@@ -382,7 +382,7 @@ for (const viewport of [{width:844,height:390},{width:667,height:375},{width:568
     await page.setViewportSize(viewport)
     await instrumentStorage(page)
     await start(page,true)
-    const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
+    const opener=page.getByRole('button',{name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/})
     await expect.poll(()=>page.getByTestId('scene-empty').evaluate(el=>{
       const plot=el.getBoundingClientRect(), scene=el.closest('[data-testid="store-scene"]')!.getBoundingClientRect()
       const button=document.querySelector('#open-location')!.getBoundingClientRect()
@@ -446,7 +446,7 @@ for (const reducedMotion of ['no-preference','reduce'] as const) {
     await page.addInitScript(c=>{(window as Window & {__retailTestConfig?:unknown}).__retailTestConfig=c},{...retailConfig,ownerStart:50})
     await page.goto('/')
     await expect(page.getByTestId('owner')).toHaveText('50')
-    const opener=page.getByRole('button',{name:'Открыть ларёк',exact:true})
+    const opener=page.getByRole('button',{name:/^Открыть ларёк \(\d+(?:[.,]\d+)? KRD\)$/})
     await opener.focus()
     await page.keyboard.press('Enter')
     await submitOpening(page)
