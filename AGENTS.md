@@ -1,5 +1,9 @@
 # Project instructions
 
+## Источник требований
+
+- task-brief.md использовался на старте разработки и может отсутствовать в рабочей копии. Источник актуальных требований — применимая спецификация проекта. Для работы, сборки и проверок отсутствие брифа не является блокером.
+
 ## Quasar-first game interface
 
 - Use the installed Quasar version as the primary UI system. Check its version and consult Context7 documentation before adding component APIs.
