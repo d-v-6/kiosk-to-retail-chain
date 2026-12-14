@@ -7,7 +7,7 @@ import { newGame, normalizeGame, type GameState } from '../../src/game-core/game
 import { seed, stored, tabTo } from './audit-helpers'
 
 const config:GameConfig = {
-  ...demoConfig, expenses:{ kiosk:[], store:[] },
+  ...demoConfig, customerMotion:{randomMultiplier:{min:1,max:1}}, expenses:{ kiosk:[], store:[] },
   retail:{ ...demoConfig.retail!,
     products:demoConfig.retail!.products.map(product => ({ ...product, demand:1, priceSensitivity:0 })),
     customersPerDay:{ kiosk:0, store:0 },
@@ -146,57 +146,46 @@ for(const viewport of [{ width:1440, height:900 }, { width:390, height:500 }, { 
   })
 }
 
-test('пауза сохраняет оставшееся время подхода и ожидания и очередь двух визитов', async ({ page }) => {
+test('пауза замораживает подход без продажи и сохраняет ожидание двух прибывших визитов', async ({ page }) => {
   const state=progress()
   state.visitors=[0,1].map(index => ({ id:`pause-visit-${index}`, locationId:state.selectedLocationId!, day:0, minute:541, status:'scheduled' as const }))
   await setup(page,state)
-  await page.clock.fastForward(60_000)
   const first=page.locator('[data-visit-id="pause-visit-0"]')
   const second=page.locator('[data-visit-id="pause-visit-1"]')
-  await expect(first).toHaveAttribute('data-visit-phase','approach')
-  const committed=await stored(page)
-  expect(committed.visitors.every((visit:{status:string}) => visit.status==='completed')).toBe(true)
-  await page.clock.runFor(400)
-  await expect(second).toHaveCount(0)
+  await page.clock.runFor(59_000)
+  for(const customer of [first,second])await expect(customer).toHaveAttribute('data-visit-phase','approach')
+  const pending=await stored(page)
+  expect(pending.visitors.every((visit:{status:string}) => visit.status==='scheduled')).toBe(true)
   await openMenu(page)
-  await expect.poll(() => first.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('paused')
   const transform=await first.evaluate(element => getComputedStyle(element).transform)
   await page.clock.fastForward(5*60_000)
   await expect(first).toHaveAttribute('data-visit-phase','approach')
   expect(await first.evaluate(element => getComputedStyle(element).transform)).toBe(transform)
-  expect(await stored(page)).toEqual(committed)
+  expect(await stored(page)).toEqual(pending)
+  await expect(page.getByTestId('scene-notice')).toHaveCount(0)
   await menu(page).getByRole('button', { name:'Продолжить игру', exact:true }).click()
   await hidden(page,menu(page))
-  // Starts are staggered by 500 ms, independently of the first visit's phases.
-  // Pausing after 400 ms retains the cooldown's remaining 100 ms as well.
-  await page.clock.runFor(99)
-  await expect(second).toHaveCount(0)
-  await page.clock.runFor(1)
-  await expect(second).toHaveAttribute('data-visit-phase','approach')
-  await page.clock.runFor(900)
-  await expect(first).toHaveAttribute('data-visit-phase','approach')
-  await expect(second).toHaveAttribute('data-visit-phase','approach')
-  await page.clock.runFor(100)
-  await expect(first).toHaveAttribute('data-visit-phase','waiting')
-  await page.clock.runFor(500)
+  await page.clock.runFor(0)
+  expect(await stored(page)).toEqual(pending)
+  await page.clock.runFor(1000)
+  await expect(page.getByTestId('game-clock')).toContainText('09:01')
+  const committed=await stored(page)
+  expect(committed.visitors.every((visit:{status:string}) => visit.status==='completed')).toBe(true)
+  expect(committed.entries.filter((entry:{kind:string}) => entry.kind==='Продажа')).toHaveLength(2)
+  for(const customer of [first,second])await expect(customer).toHaveAttribute('data-visit-phase','waiting')
+  await expect(page.getByTestId('scene-notice')).toHaveCount(2)
   await openMenu(page)
   await page.clock.fastForward(5*60_000)
-  await expect(first).toHaveAttribute('data-visit-phase','waiting')
-  await expect(second).toHaveAttribute('data-visit-phase','waiting')
+  for(const customer of [first,second])await expect(customer).toHaveAttribute('data-visit-phase','waiting')
   expect(await stored(page)).toEqual(committed)
   await page.keyboard.press('Escape')
   await hidden(page,menu(page))
-  await page.clock.runFor(999)
-  await expect(first).toHaveAttribute('data-visit-phase','waiting')
-  await page.clock.runFor(1)
-  await expect(first).toHaveAttribute('data-visit-phase','leave')
+  await page.clock.runFor(1499)
+  for(const customer of [first,second])await expect(customer).toHaveAttribute('data-visit-phase','waiting')
+  // The engine phase changes at the boundary; SVG samples the next frame.
+  await page.clock.runFor(17)
+  for(const customer of [first,second])await expect(customer).toHaveAttribute('data-visit-phase','leave')
   await page.clock.runFor(1500)
-  await expect(first).toHaveCount(0)
-  await expect(second).toHaveAttribute('data-visit-phase','leave')
-  // The second visit started 500 ms later and retains that independent remainder.
-  await page.clock.runFor(499)
-  await expect(second).toHaveAttribute('data-visit-phase','leave')
-  await page.clock.runFor(1)
   await expect(page.locator('[data-visit-id]')).toHaveCount(0)
   expect(await stored(page)).toEqual(committed)
   await page.reload()

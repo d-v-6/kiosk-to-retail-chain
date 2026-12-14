@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { customerPhaseDuration, CustomerPresentationQueue, PausableSceneTimer, saleAfterCommit, visitsAfterCommit, type CustomerPresentation } from '../../src/components/scene-presentation'
+import { PausableSceneTimer, saleAfterCommit, visitsAfterCommit } from '../../src/components/scene-presentation'
 import { newGame, type Entry, type GameState, type Visit, type VisitResult } from '../../src/game-core/game-state'
 const entry = (id: string, locationId = 'location-1', quantity = 1): Entry => ({ id, locationId, kind: 'Продажа', quantity, amount: 20, cashDelta: 20, stockDelta: -quantity, detail: '', day: 1 })
 const state = (entries: Entry[]): GameState => ({ ...newGame(1000), selectedLocationId: 'location-1', entries })
@@ -16,119 +16,13 @@ function completed(id:string, outcome:VisitResult['outcome'] = 'purchase', locat
 }
 const linkedSale = (visit:Visit):Entry => ({ ...entry(`sale-${visit.id}`, visit.locationId), day:visit.day, hour:visit.minute / 60, productId:'water', product:'Вода', visitId:visit.id })
 
-describe('parallel customer presentation',()=>{
-  afterEach(()=>{vi.clearAllTimers();vi.useRealTimers()})
-  function setup(interval=500,reduced=false){
-    vi.useFakeTimers();vi.setSystemTime(0)
-    let active:CustomerPresentation[]=[]
-    let reduceMotion=reduced
-    const results:string[]=[]
-    const queue=new CustomerPresentationQueue(next=>{active=next},visit=>results.push(visit.id),()=>interval,()=>reduceMotion,()=>Date.now())
-    const arrivals=(ids:string[])=>ids.map(id=>({id,purchased:true,side:'left' as const,visit:{id,locationId:'location-1',result:completed(id).result!}}))
-    return {queue,results,arrivals,setReducedMotion(value:boolean){reduceMotion=value},get active(){return active}}
-  }
-
-  it('starts each following buyer after 500 ms while previous buyers are still approaching',()=>{
-    const state=setup()
-    state.queue.enqueue(state.arrivals(['a','b','c']))
-    expect(state.active.map(item=>item.id)).toEqual(['a'])
-    vi.advanceTimersByTime(499)
-    expect(state.active.map(item=>item.id)).toEqual(['a'])
-    vi.advanceTimersByTime(1)
-    expect(state.active.map(item=>[item.id,item.phase])).toEqual([['a','approach'],['b','approach']])
-    vi.advanceTimersByTime(500)
-    expect(state.active.map(item=>item.id)).toEqual(['a','b','c'])
-    vi.advanceTimersByTime(500)
-    expect(state.results).toEqual(['a'])
-    expect(state.active.map(item=>item.phase)).toEqual(['waiting','approach','approach'])
-    vi.advanceTimersByTime(1000)
-    expect(state.results).toEqual(['a','b','c'])
-    vi.advanceTimersByTime(3000)
-    expect(state.active).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('pauses both upcoming starts and independent phase timers with their exact remainder',()=>{
-    const state=setup()
-    state.queue.enqueue(state.arrivals(['a','b']))
-    vi.advanceTimersByTime(200)
-    state.queue.setPaused(true)
-    vi.advanceTimersByTime(60_000)
-    expect(state.active.map(item=>item.id)).toEqual(['a'])
-    expect(state.results).toEqual([])
-    state.queue.setPaused(false)
-    vi.advanceTimersByTime(299)
-    expect(state.active).toHaveLength(1)
-    vi.advanceTimersByTime(1)
-    expect(state.active).toHaveLength(2)
-    vi.advanceTimersByTime(1000)
-    expect(state.results).toEqual(['a'])
-    vi.advanceTimersByTime(500)
-    expect(state.results).toEqual(['a','b'])
-  })
-
-  it('uses the configured interval, including arrivals added during the cooldown',()=>{
-    const state=setup(800)
-    state.queue.enqueue(state.arrivals(['a']))
-    vi.advanceTimersByTime(300)
-    state.queue.enqueue(state.arrivals(['b']))
-    vi.advanceTimersByTime(499)
-    expect(state.active.map(item=>item.id)).toEqual(['a'])
-    vi.advanceTimersByTime(1)
-    expect(state.active.map(item=>item.id)).toEqual(['a','b'])
-  })
-
-  it('clears active and pending buyers on location changes without firing stale results',()=>{
-    const state=setup()
-    state.queue.enqueue(state.arrivals(['a','b','c']))
-    vi.advanceTimersByTime(600)
-    state.queue.setPaused(true)
-    state.queue.clear()
-    state.queue.setPaused(false)
-    vi.advanceTimersByTime(60_000)
-    expect(state.active).toEqual([])
-    expect(state.results).toEqual([])
-    expect(vi.getTimerCount()).toBe(0)
-    state.queue.enqueue(state.arrivals(['d']))
-    vi.advanceTimersByTime(1500)
-    expect(state.results).toEqual(['d'])
-  })
-
-  it('keeps reduced-motion results once and in start order without a movement delay',()=>{
-    const state=setup(500,true)
-    state.queue.enqueue(state.arrivals(['a','b']))
-    vi.advanceTimersByTime(0)
-    expect(state.results).toEqual(['a'])
-    vi.advanceTimersByTime(501)
-    expect(state.results).toEqual(['a','b'])
-    expect(state.active.map(item=>item.phase)).toEqual(['waiting','waiting'])
-    vi.advanceTimersByTime(60_000)
-    expect(state.results).toEqual(['a','b'])
-    expect(state.active).toEqual([])
-  })
-
-  it('does not reorder results when reduced motion changes between overlapping starts',()=>{
-    const state=setup()
-    state.queue.enqueue(state.arrivals(['a','b']))
-    vi.advanceTimersByTime(100)
-    state.setReducedMotion(true)
-    vi.advanceTimersByTime(401)
-    expect(state.active.map(item=>item.phase)).toEqual(['approach','waiting'])
-    expect(state.results).toEqual([])
-    vi.advanceTimersByTime(999)
-    expect(state.results).toEqual(['a','b'])
-    vi.advanceTimersByTime(60_000)
-    expect(state.results).toEqual(['a','b'])
-  })
-})
-
 describe('pausable scene phase timer',()=>{
   afterEach(()=>{vi.clearAllTimers();vi.useRealTimers()})
   function timer(){vi.useFakeTimers();vi.setSystemTime(0);return new PausableSceneTimer(()=>Date.now())}
 
   it('retains the exact remaining phase duration while paused instead of catching up',()=>{
     const phaseTimer=timer(),completed=vi.fn()
-    phaseTimer.schedule(customerPhaseDuration.approach,completed)
+    phaseTimer.schedule(1500,completed)
     vi.advanceTimersByTime(600)
     phaseTimer.setPaused(true)
     expect(vi.getTimerCount()).toBe(0)
@@ -191,11 +85,11 @@ describe('pausable scene phase timer',()=>{
       if(!active){phase=undefined;return}
       const current=active
       phase='approach';events.push(`${current}:approach`)
-      phaseTimer.schedule(customerPhaseDuration.approach,()=>{
+      phaseTimer.schedule(1500,()=>{
         phase='waiting';events.push(`${current}:waiting`)
-        phaseTimer.schedule(customerPhaseDuration.waiting,()=>{
+        phaseTimer.schedule(1500,()=>{
           phase='leave';events.push(`${current}:leave`)
-          phaseTimer.schedule(customerPhaseDuration.leave,next)
+          phaseTimer.schedule(1500,next)
         })
       })
     }

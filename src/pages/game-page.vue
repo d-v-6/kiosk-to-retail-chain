@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
             <div class="col-12 col-sm-3"><q-card flat bordered class="q-pa-sm reserve-card"><div class="text-caption text-grey-7">Доступно · резерв</div><strong class="text-h6"><span data-testid="available">{{ available(state) }}</span> · <span data-testid="reserved">{{ state.location?.reserved ?? 0 }}</span></strong></q-card></div>
           </section>
           <div class="col column no-wrap scene-region">
-          <SvgStoreScene class="col" :state="state" :notice="notice" :config="config" :sale="committedSale" :busy="busy || gamePaused" :paused="gamePaused" :suppress-visits="suppressVisits" @cash="cashDialog = true" @visit-result="showVisitResult">
+          <SvgStoreScene class="col" :state="state" :notice="notice" :config="config" :scene-customers="() => service.sceneCustomers()" :sale="committedSale" :busy="busy || gamePaused" :paused="gamePaused" :suppress-visits="suppressVisits" @cash="cashDialog = true" @visit-result="showVisitResult">
             <template #notifications><SceneNoticeStack ref="sceneNotices" :paused="gamePaused" /></template>
             <template #point-selection>
               <q-select for="location-select" class="hud-location bg-white rounded-borders" color="primary" dense outlined label="Выбранная точка" :model-value="state.selectedLocationId??null" :options="locationOptions" emit-value map-options :display-value="state.location ? undefined : 'Точка не открыта'" :disable="busy" @update:model-value="selectLocation">

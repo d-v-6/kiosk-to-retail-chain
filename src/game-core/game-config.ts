@@ -7,7 +7,16 @@ export type DayPhase = 'morning'|'day'|'evening'|'night'
 export interface DayPhaseConfig { boundaries:Record<DayPhase,number> }
 export const defaultDayPhase:DayPhaseConfig = { boundaries:{morning:360,day:600,evening:1080,night:1320} }
 export interface RetailSimulationConfig { currency:string; minorUnitsPerKrd:number; products:ProductDefinition[]; markup:{min:number;max:number;initial:number}; time:{initialMinute:number;dayRealSecondsPerHour:number;nightRealSecondsPerHour:number;startMinute:number;endMinute:number}; customersPerDay:Record<LocationLevel,number>; visitorVariation?:number; maxUnitsPerProduct?:number; popularity:{initial:number;min:number;max:number;referenceMarkup:number;adjustmentRate:number;influence:number}; randomSeed:number }
-export interface GameConfig { moneyVersion?:3; dayPhase?:DayPhaseConfig; timeScaleStepMinutes?:number; scenePresentation?:{customerStartIntervalMs?:number}; retail?:RetailSimulationConfig; levels?:Partial<Record<LocationLevel,Partial<LevelDescriptor>>>; transitions?:Partial<Record<LocationLevel,LevelTransition|null>>; ownerStart: number; openingCost: number; upgradeCost: number; purchasePrice: number; salePrice: number; cutoffHour: number; minimumDeliveryDays: number; arrivalHour: number; tradeStart?: number; tradeEnd?: number; startingDemand?: number; storeCustomerMultiplier?: number; expenses?: { kiosk: ExpenseRule[]; store: ExpenseRule[] }; random?: () => number }
+/** Durations are real milliseconds at the normal (900 real seconds/hour) or
+ * slower configured clock. Faster clocks scale motion with game time. Speed is
+ * dimensionless: 2 means twice as fast. Variation is sampled once per visit. */
+interface CustomerMotionConfig {
+ baseDurationMs?:number; waitingDurationMs?:number
+ approachSpeed?:number; leaveSpeed?:number
+ randomMultiplier?:{min:number;max:number}
+}
+export const defaultCustomerMotion = {baseDurationMs:1500,waitingDurationMs:1500,approachSpeed:1,leaveSpeed:1,randomMultiplier:{min:.9,max:1.1}} as const
+export interface GameConfig { customerMotion?:CustomerMotionConfig; moneyVersion?:3; dayPhase?:DayPhaseConfig; timeScaleStepMinutes?:number; scenePresentation?:{customerStartIntervalMs?:number}; retail?:RetailSimulationConfig; levels?:Partial<Record<LocationLevel,Partial<LevelDescriptor>>>; transitions?:Partial<Record<LocationLevel,LevelTransition|null>>; ownerStart: number; openingCost: number; upgradeCost: number; purchasePrice: number; salePrice: number; cutoffHour: number; minimumDeliveryDays: number; arrivalHour: number; tradeStart?: number; tradeEnd?: number; startingDemand?: number; storeCustomerMultiplier?: number; expenses?: { kiosk: ExpenseRule[]; store: ExpenseRule[] }; random?: () => number }
 export const preliminaryRetailConfig:RetailSimulationConfig = {
  currency:'KRD', minorUnitsPerKrd:1,
  products:[{id:'water',name:'Вода',description:'Питьевая вода',basePrice:5,demand:0.6,priceSensitivity:0.5},{id:'juice',name:'Сок',description:'Фруктовый сок',basePrice:8,demand:0.4,priceSensitivity:1}],
@@ -144,7 +153,7 @@ export const demoRetailConfig:RetailSimulationConfig = {
  customersPerDay:{kiosk:650,store:2000}, visitorVariation:0.12,
 }
 export const preliminaryLevels = [{ name: 'Ларёк', regularExpenses: [] as never[] }]
-export const demoConfig: GameConfig = { dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:demoRetailConfig, ownerStart: 1100, openingCost: 100, upgradeCost: 400, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: demoRetailConfig.time.startMinute/60, tradeEnd: demoRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Аренда, электричество и ежедневное обслуживание', periodDays: 1, min: 33, max: 37 }], store: [{ name: 'Содержание магазина', description: 'Аренда большей площади, электричество и персонал', periodDays: 1, min: 105, max: 115 }] } }
+export const demoConfig: GameConfig = { customerMotion:defaultCustomerMotion, dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:demoRetailConfig, ownerStart: 1100, openingCost: 100, upgradeCost: 400, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: demoRetailConfig.time.startMinute/60, tradeEnd: demoRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Аренда, электричество и ежедневное обслуживание', periodDays: 1, min: 33, max: 37 }], store: [{ name: 'Содержание магазина', description: 'Аренда большей площади, электричество и персонал', periodDays: 1, min: 105, max: 115 }] } }
 
 /** Visual phases cover the whole day independently of trading hours. Boundaries are minutes. */
 export function dayPhaseAt(config:GameConfig,hour:number):DayPhase {

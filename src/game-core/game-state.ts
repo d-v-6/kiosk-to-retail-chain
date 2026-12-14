@@ -13,10 +13,12 @@ export interface ProductDefinition { id:string; name:string; description:string;
 export interface LocationProduct { productId:string; lots:Lot[]; currentMarkup:number; futureMarkup:number; demand:DemandDay[]; demandBeforeReset?:number }
 export interface VisitResultItem { productId:string|null; name:string; requested:number; sold:number; unfulfilled:number; unitPrice:number; amount:number }
 export interface VisitResult { outcome:'purchase'|'unavailable'|'no-demand'; items:VisitResultItem[]; amount:number; entryIds:string[] }
-export interface Visit { id:string; locationId:string; day:number; minute:number; status:'scheduled'|'completed'; result?:VisitResult }
+export interface VisitMotion { approachMinutes:number; waitingMinutes:number; leaveMinutes:number }
+export interface VisitIntentItem { productId:string|null; name:string; requested:number }
+export interface Visit { immediate?:true; motion?:VisitMotion; intent?:VisitIntentItem[]; id:string; locationId:string; day:number; minute:number; status:'scheduled'|'completed'; result?:VisitResult }
 export interface LocationPalette { wall:string; roof:string; accent:string }
 export interface Location { replenishmentRules?:ReplenishmentRule[]; palette?:LocationPalette; lastManualSale?: {day:number;hour:number} | null; id?: string | undefined; name?: string; openedDay?: number; demandStartDay?: number; level?: 'kiosk' | 'store'; purchasePrice?: number; salePrice?: number; levelStartDay?: number; previousLevelStartDay?: number; previousLevel?: 'kiosk'|'store'; upgradedDay?: number; accruals?: ExpenseAccrual[]; cash: number; reserved: number; lots: Lot[]; orders: Order[]; demandResetDay?: number; demandBeforeReset?: number; demand?: DemandDay[]; automation?: AutomationRule | null; products?:LocationProduct[]; popularity?:number }
-export interface GameState { version: number; revision: number; day: number; hour: number; minute?:number; owner: number; location: Location | null; locations?: Location[]; selectedLocationId?: string | null | undefined; entries: Entry[]; lastManualSale?: { day:number; hour:number; locationId?:string } | null; visitors?:Visit[]; randomState?:number; eventCursor?:number }
+export interface GameState { clockCheckpoint?:{absoluteMinute:number;fraction:number}; version: number; revision: number; day: number; hour: number; minute?:number; owner: number; location: Location | null; locations?: Location[]; selectedLocationId?: string | null | undefined; entries: Entry[]; lastManualSale?: { day:number; hour:number; locationId?:string } | null; visitors?:Visit[]; randomState?:number; eventCursor?:number }
 export const stock = (state: GameState) => state.location?.lots.reduce((sum, lot) => sum + lot.quantity, 0) ?? 0
 export const available = (state: GameState) => state.location ? moneySubtract(state.location.cash, state.location.reserved) : 0
 export function newGame(owner: number, options?:{initialMinute:number; randomSeed:number}): GameState {
@@ -30,7 +32,10 @@ export function gameMinute(state:GameState):number {
  if(!Number.isFinite(state.hour)||state.hour<0||state.hour>=24||!Number.isSafeInteger(minute)||minute<0||minute>=1440||Math.abs(state.hour*60-minute)>1e-8)throw new Error('Некорректное игровое время')
  return minute
 }
-export function synchronizeGameMinute(state:GameState):void {state.minute=gameMinute(state)}
+export function synchronizeGameMinute(state:GameState):void {
+ state.minute=gameMinute(state)
+ if(state.clockCheckpoint?.absoluteMinute!==state.day*1440+state.minute)delete state.clockCheckpoint
+}
 
 /** Validate new simulation data before committing it; legacy snapshots may omit it. */
 export function validateGameState(state:GameState, products:ProductDefinition[] = [], markupRange:{min:number;max:number} = {min:0,max:200}):void {
@@ -38,6 +43,7 @@ export function validateGameState(state:GameState, products:ProductDefinition[] 
  if(!Number.isSafeInteger(state.version)||state.version<1||state.version>4)throw new Error('Неподдерживаемая версия сохранения')
  if(!integer(state.revision)||!integer(state.day)||!isMoney(state.owner)||!Number.isFinite(state.hour)||state.hour<0||state.hour>=24||Math.abs(state.hour*60-Math.round(state.hour*60))>1e-8) throw new Error('Некорректное состояние времени или счёта')
  if(state.minute!==undefined&&(!integer(state.minute)||state.minute>=1440||state.minute!==Math.round(state.hour*60)))throw new Error('Игровые минуты не совпадают с часами')
+ if(state.clockCheckpoint&&(!integer(state.clockCheckpoint.absoluteMinute)||state.clockCheckpoint.absoluteMinute!==state.day*1440+Math.round(state.hour*60)||!Number.isFinite(state.clockCheckpoint.fraction)||state.clockCheckpoint.fraction<0||state.clockCheckpoint.fraction>=1))throw new Error('Некорректная сохранённая доля минуты')
  if(state.randomState!==undefined&&!integer(state.randomState))throw new Error('Некорректное состояние случайности')
  if(state.eventCursor!==undefined&&!integer(state.eventCursor))throw new Error('Некорректный курсор событий')
  const identities=new Set<string>()
@@ -98,7 +104,11 @@ export function validateGameState(state:GameState, products:ProductDefinition[] 
  for(const entry of state.entries){if(!isMoney(entry.amount,true)||!isMoney(entry.cashDelta,true))throw new Error('Некорректная денежная запись журнала');if(entry.kind==='Продажа')savedCost(entry.detail)}
  const visitIds=new Set<string>()
  const locationIds=new Set((state.locations??(state.location?[state.location]:[])).map(l=>l.id).filter((id):id is string=>!!id))
- for(const v of state.visitors??[]){if(!v.id||visitIds.has(v.id)||!v.locationId||!locationIds.has(v.locationId)||!integer(v.day)||!integer(v.minute)||v.minute>=1440||!['scheduled','completed'].includes(v.status))throw new Error('Некорректный визит');visitIds.add(v.id)}
+ for(const v of state.visitors??[]){if(!v.id||visitIds.has(v.id)||!v.locationId||!locationIds.has(v.locationId)||!integer(v.day)||!Number.isFinite(v.minute)||v.minute<0||v.minute>=1440||(!Number.isSafeInteger(v.minute)&&v.immediate!==true)||(v.immediate!==undefined&&v.immediate!==true)||!['scheduled','completed'].includes(v.status))throw new Error('Некорректный визит');visitIds.add(v.id)}
+ for(const visit of state.visitors??[]){
+  if(visit.motion!==undefined&&(!visit.motion||![visit.motion.approachMinutes,visit.motion.waitingMinutes,visit.motion.leaveMinutes].every(value=>Number.isFinite(value)&&value>0)||visit.motion.approachMinutes>=1))throw new Error('Некорректное движение покупателя')
+  if(visit.intent!==undefined&&(!Array.isArray(visit.intent)||visit.intent.some(item=>!item||(item.productId!==null&&typeof item.productId!=='string')||typeof item.name!=='string'||!Number.isSafeInteger(item.requested)||item.requested<1)))throw new Error('Некорректное намерение покупателя')
+ }
  validateVisitResults(state)
 }
 /** New result evidence must reconcile with exactly its own committed sales. */

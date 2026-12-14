@@ -1,6 +1,7 @@
 import type { GameConfig } from './game-config'
 import type { GameState, Visit, VisitResult, VisitResultItem } from './game-state'
 import { sumMoney } from './ledger'
+import {visitMotion} from './visit-motion'
 
 /** A serialisable generator keeps visits, purchases and expenses reproducible after reload. */
 export function randomValue(state:GameState):number {
@@ -22,20 +23,22 @@ export function scheduleVisits(state:GameState, config:GameConfig, controlled?:{
    const first=Math.max(startMinute+1,(controlled?.fromMinute??startMinute)+1),span=endMinute-first
    if(span<=0)break
    const minute=first+Math.floor(randomValue(state)*span)
-   state.visitors.push({id:`visit-${state.day}-${loc.id}-${controlled?`controlled-${completed}-`:''}${i}`,locationId:loc.id,day:state.day,minute,status:'scheduled'})
+   const visit:Visit={id:`visit-${state.day}-${loc.id}-${controlled?`controlled-${completed}-`:''}${i}`,locationId:loc.id,day:state.day,minute,status:'scheduled'}
+   visit.motion=visitMotion(visit,config);state.visitors.push(visit)
   }
  }
  state.visitors.sort((a,b)=>a.day-b.day||a.minute-b.minute||a.id.localeCompare(b.id))
 }
 
 /** Add one explicit current-time visit without consuming randomness or rebuilding the schedule. */
-export function createCurrentVisit(state:GameState,locationId:string,minute:number):Visit {
+export function createCurrentVisit(state:GameState,locationId:string,minute:number,config?:GameConfig):Visit {
  const visits=state.visitors??(state.visitors=[])
  const prefix=`debug-visit-${state.day}-${locationId}-${minute}-${state.revision}`
  const existing=new Set(visits.map(visit=>visit.id))
  let id=prefix,suffix=1
  while(existing.has(id))id=`${prefix}-${suffix++}`
  const visit:Visit={id,locationId,day:state.day,minute,status:'scheduled'}
+ if(config)visit.motion=visitMotion(visit,config)
  visits.push(visit)
  return visit
 }

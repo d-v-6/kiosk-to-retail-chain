@@ -1,6 +1,6 @@
 import { lineTotal, priceWithMarkup } from './ledger'
 import {closeExpenses} from './regular-expenses'
-import {stock,gameMinute,type GameState,type Location,type Visit,type VisitResultItem} from './game-state'
+import {stock,gameMinute,type GameState,type Location,type Visit,type VisitIntentItem,type VisitResultItem} from './game-state'
 import {levelDescriptor,tradingHours,type GameConfig} from './game-config'
 import {futureDay} from './delivery-date'
 import {checkAutoOrder,checkReplenishmentRules} from './auto-replenishment'
@@ -8,6 +8,7 @@ import {addDemand,purchaseProbability} from './demand'
 import {sell,receiveDeliveries} from './trade-actions'
 import {randomValue,scheduleVisits,completeVisit,createCurrentVisit} from './visitors'
 import {updatePopularity} from './popularity'
+import {visitMotion,nextVisitPreparation} from './visit-motion'
 
 function selectedConfig(config:GameConfig,loc:Location):GameConfig {
  return {...config,purchasePrice:loc.purchasePrice??config.purchasePrice,salePrice:loc.salePrice??config.salePrice}
@@ -15,41 +16,85 @@ function selectedConfig(config:GameConfig,loc:Location):GameConfig {
 function select(state:GameState,loc:Location):void {state.location=loc;state.selectedLocationId=loc.id}
 /** Called only when the timeline reaches opening; replay and reload never reapply a later edit. */
 function applyMarkups(loc:Location):void {for(const product of loc.products??[])product.currentMarkup=product.futureMarkup}
+/** Freeze only demand; inventory remains authoritative at the later arrival. */
+function chooseIntent(state:GameState,config:GameConfig,visit:Visit,controlled:boolean):VisitIntentItem[] {
+ const retail=config.retail!,loc=(state.locations??[]).find(item=>item.id===visit.locationId)!
+ const intent:VisitIntentItem[]=[]
+ const hasLegacyTea=loc.lots.length>0||(loc.demand?.length??0)>0||loc.orders.some(order=>!order.lines)
+ if(controlled&&hasLegacyTea)intent.push({productId:null,name:'Чай',requested:1})
+ for(const item of loc.products??[]){
+  const product=retail.products.find(product=>product.id===item.productId)
+  if(!product||randomValue(state)>=purchaseProbability(product,item.currentMarkup))continue
+  const maxUnits=Math.max(1,Math.floor(retail.maxUnitsPerProduct??1))
+  intent.push({productId:product.id,name:product.name,requested:maxUnits===1?1:1+Math.floor(randomValue(state)*maxUnits)})
+ }
+ return intent
+}
+/** An engine deadline prepares the whole next arrival slot in its ordinary RNG
+ * order. No inventory, money, demand history or sales are committed here. */
+export function prepareVisits(state:GameState,config:GameConfig,absoluteMinute:number):void {
+ const now=state.day*1440+Math.round(state.hour*60)
+ if(!Number.isFinite(absoluteMinute)||absoluteMinute<now||absoluteMinute>=now+1)throw new Error('Некорректное время подготовки покупателей')
+ const next=nextVisitPreparation(state,config)
+ if(next===undefined||absoluteMinute+1e-8<next)return
+ state.clockCheckpoint={absoluteMinute:now,fraction:Math.round((absoluteMinute-now)*1e9)/1e9}
+ for(const visit of (state.visitors??[]).filter(visit=>visit.status==='scheduled'&&!visit.immediate&&!visit.intent&&visit.day*1440+visit.minute===now+1).sort((a,b)=>a.id.localeCompare(b.id))){
+  visit.motion??=visitMotion(visit,config)
+  visit.intent=chooseIntent(state,config,visit,false)
+ }
+}
 function processVisit(state:GameState,config:GameConfig,visit:Visit,controlled:boolean):void {
  const retail=config.retail;if(!retail||visit.status!=='scheduled')return
  const loc=(state.locations??(state.location?[state.location]:[])).find(x=>x.id===visit.locationId)
  if(!loc)throw new Error('Точка визита не найдена')
  select(state,loc)
  const firstEntry=state.entries.length,items:VisitResultItem[]=[]
- // Only retain the legacy tea simulation for points that actually have tea data.
- // A fresh retail point has an empty legacy stock and must not invent tea demand.
- const hasLegacyTea=loc.lots.length>0||(loc.demand?.length??0)>0||loc.orders.some(order=>!order.lines)
- if(controlled&&hasLegacyTea){
-  const localConfig=selectedConfig(config,loc),sold=stock(state)>0?1:0
-  if(sold)sell(state,1,localConfig);else addDemand(state,0,1)
-  items.push({productId:null,name:'Чай',requested:1,sold,unfulfilled:1-sold,unitPrice:localConfig.salePrice,amount:lineTotal(localConfig.salePrice,sold)})
- }
- for(const item of loc.products??[]){
-  const product=retail.products.find(p=>p.id===item.productId);if(!product||randomValue(state)>=purchaseProbability(product,item.currentMarkup))continue
-  const maxUnits=Math.max(1,Math.floor(retail.maxUnitsPerProduct??1)),desired=maxUnits===1?1:1+Math.floor(randomValue(state)*maxUnits)
-  const inStock=item.lots.reduce((sum,lot)=>sum+lot.quantity,0),quantity=Math.min(desired,inStock)
+ visit.motion??=visitMotion(visit,config)
+ visit.intent??=chooseIntent(state,config,visit,controlled)
+ for(const wanted of visit.intent){
+  if(wanted.productId===null){
+   const localConfig=selectedConfig(config,loc),sold=stock(state)>0?1:0
+   if(sold)sell(state,1,localConfig);else addDemand(state,0,1)
+   items.push({...wanted,sold,unfulfilled:1-sold,unitPrice:localConfig.salePrice,amount:lineTotal(localConfig.salePrice,sold)})
+   continue
+  }
+  const product=retail.products.find(product=>product.id===wanted.productId),item=loc.products?.find(item=>item.productId===wanted.productId)
+  if(!product||!item)throw new Error('Товар намерения покупателя не найден')
+  const inStock=item.lots.reduce((sum,lot)=>sum+lot.quantity,0),quantity=Math.min(wanted.requested,inStock)
   if(quantity>0)sell(state,quantity,selectedConfig(config,loc),item.productId)
-  if(desired>quantity){let day=item.demand.find(x=>x.day===state.day);if(!day){day={day:state.day,sold:0,unfulfilled:0};item.demand.push(day)}day.unfulfilled+=desired-quantity}
+  if(wanted.requested>quantity){let day=item.demand.find(x=>x.day===state.day);if(!day){day={day:state.day,sold:0,unfulfilled:0};item.demand.push(day)}day.unfulfilled+=wanted.requested-quantity}
   const unitPrice=priceWithMarkup(product.basePrice,item.currentMarkup)
-  items.push({productId:product.id,name:product.name,requested:desired,sold:quantity,unfulfilled:desired-quantity,unitPrice,amount:lineTotal(unitPrice,quantity)})
+  items.push({...wanted,sold:quantity,unfulfilled:wanted.requested-quantity,unitPrice,amount:lineTotal(unitPrice,quantity)})
  }
  completeVisit(state,visit,items,firstEntry)
 }
 
 /** Explicit debug visit still uses ordinary demand, inventory, FIFO and result processing. */
-export function addCurrentCustomer(state:GameState,config:GameConfig):void {
- const retail=config.retail,minute=gameMinute(state),location=state.location
+export function addCurrentCustomer(state:GameState,config:GameConfig,absoluteMinute=state.day*1440+gameMinute(state)+(state.clockCheckpoint?.fraction??0)):void {
+ const retail=config.retail,minute=gameMinute(state),location=state.location,now=state.day*1440+minute
  if(!retail)throw new Error('Симуляция покупателей не настроена')
  if(!location?.id||!state.locations?.some(item=>item.id===location.id))throw new Error('Сначала выберите торговую точку')
- if(!Number.isSafeInteger(state.day)||state.day<0||!Number.isSafeInteger(state.day*1440+minute))throw new Error('Некорректный игровой день')
+ if(!Number.isSafeInteger(state.day)||state.day<0||!Number.isSafeInteger(now)||!Number.isFinite(absoluteMinute)||absoluteMinute<now||absoluteMinute>=now+1)throw new Error('Некорректный игровой день')
  if(minute<retail.time.startMinute||minute>=retail.time.endMinute)throw new Error('Покупатель доступен только в торговые часы')
- const visit=createCurrentVisit(state,location.id,minute)
- processVisit(state,config,visit,false)
+ const visit=createCurrentVisit(state,location.id,minute,config)
+ const arrival=Math.round((absoluteMinute-state.day*1440+visit.motion!.approachMinutes)*1e9)/1e9
+ if(arrival>=retail.time.endMinute)throw new Error('Покупатель не успеет подойти до закрытия')
+ visit.minute=arrival;visit.immediate=true;visit.intent=chooseIntent(state,config,visit,false)
+ state.clockCheckpoint={absoluteMinute:now,fraction:Math.round((absoluteMinute-now)*1e9)/1e9}
+}
+
+/** Sub-minute arrivals use the ordinary transaction pipeline without advancing
+ * the integer economic clock or asking the scene to trigger a sale. */
+export function arriveVisits(state:GameState,config:GameConfig,absoluteMinute:number):void {
+ const now=state.day*1440+gameMinute(state)
+ if(!Number.isFinite(absoluteMinute)||absoluteMinute<now||absoluteMinute>=now+1)throw new Error('Некорректное время прибытия покупателей')
+ const selected=state.selectedLocationId,hour=state.hour
+ for(const visit of (state.visitors??[]).filter(visit=>visit.immediate&&visit.status==='scheduled'&&visit.day*1440+visit.minute<=absoluteMinute+1e-8).sort((a,b)=>a.day-b.day||a.minute-b.minute||a.id.localeCompare(b.id))){
+  state.hour=visit.minute/60
+  processVisit(state,config,visit,false)
+ }
+ state.hour=hour;state.location=state.locations?.find(location=>location.id===selected)??null;state.selectedLocationId=selected
+ state.clockCheckpoint={absoluteMinute:now,fraction:Math.round((absoluteMinute-now)*1e9)/1e9}
 }
 
 // One global timeline: finish today's events in all locations before any next-day event.
@@ -138,6 +183,10 @@ export function advanceMinutes(state:GameState,config:GameConfig,minutes:number,
  let currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id)),visitIndex=0
  for(let i=0;i<minutes;i++){
   let minute=Math.round(state.hour*60)+1
+  while(visitIndex<currentVisits.length&&currentVisits[visitIndex]!.minute<minute){
+   const visit=currentVisits[visitIndex++]!
+   if(visit.immediate){state.hour=visit.minute/60;processVisit(state,config,visit,controlledCustomers!==undefined)}
+  }
   if(minute>=1440){state.day=futureDay(state.day,1);minute=0;currentVisits=(state.visitors??[]).filter(v=>v.day===state.day&&v.status==='scheduled').sort((a,b)=>a.minute-b.minute||a.id.localeCompare(b.id));visitIndex=0}
   state.hour=minute/60;state.minute=minute
   if(minute===retail.time.startMinute){

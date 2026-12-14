@@ -76,6 +76,52 @@ const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 const absoluteMinute = (state:GameState) => state.day * 1440 + Math.round(state.hour * 60)
 afterEach(() => { vi.restoreAllMocks() })
 
+describe('read-only scene clock projection',()=>{
+  it('holds just before arrival until its atomic save accepts the completed snapshot',async()=>{
+    const config=settings(),initial=prepared(config)
+    let persisted=structuredClone(initial),release!:()=>void,enter!:()=>void,hold=false
+    const gate=new Promise<void>(resolve=>{release=resolve}),entered=new Promise<void>(resolve=>{enter=resolve})
+    const service=new GameService({load:async()=>structuredClone(persisted),save:async next=>{
+      if(hold){enter();await gate}
+      persisted=structuredClone(next)
+    }},config)
+    await service.initialize()
+    const pending=await service.addCustomer()
+    service.setTimeScale(60)
+    const session=clock(service)
+    hold=true;session.tick(1000)
+    await entered
+    expect(service.sceneMinute()).toBe(600.999)
+    expect(service.state).toEqual(pending);expect(persisted).toEqual(pending)
+    release();await settle()
+    expect(service.state!.minute).toBe(601)
+    expect(service.sceneMinute()).toBe(601)
+    expect(session.updates).toHaveBeenCalledTimes(1)
+    service.stopClock()
+  })
+
+  it('shares fractional time, pause and speed without changing saved economics',async()=>{
+    const {service,save,persisted}=await opened(),before=structuredClone(service.state!)
+    let now=0
+    vi.spyOn(Date,'now').mockImplementation(()=>now)
+    service.startClock(()=>{},()=>{})
+    expect(service.sceneMinute()).toBe(600)
+    now=500
+    expect(service.sceneMinute()).toBe(600.25)
+    expect(service.state).toEqual(before);expect(persisted()).toEqual(before);expect(save).not.toHaveBeenCalled()
+    await service.pause()
+    now=60000
+    expect(service.sceneMinute()).toBe(600.25)
+    service.setTimeScale(60)
+    expect(service.sceneMinute()).toBe(600.25)
+    await service.resume()
+    now+=500
+    expect(service.sceneMinute()).toBe(600.75)
+    expect(service.state).toEqual(before);expect(save).not.toHaveBeenCalled()
+    service.stopClock()
+  })
+})
+
 describe('отладочная скорость — сессионный множитель игрового времени', () => {
   it.each([{ period:'day' as const, minute:600 }, { period:'night' as const, minute:1200 }])('1 означает реальное время для $period, 1.5 — игровой час за сорок минут', async ({ period, minute }) => {
     const config = settings(), { service, save } = await opened(config, prepared(config, minute))
@@ -424,9 +470,7 @@ function addedVisits(before:GameState, after:GameState):Visit[] {
   return after.visitors!.filter(visit => !ids.has(visit.id))
 }
 function ordinaryVisit(initial:GameState, config:GameConfig) {
-  const previous = structuredClone(initial), minute = Math.round(initial.hour * 60)
-  previous.hour = (minute - 1) / 60
-  previous.minute = minute - 1
+  const previous = structuredClone(initial), minute = Math.round(initial.hour * 60)+1
   previous.visitors!.push({ id:'ordinary-comparison', locationId:previous.location!.id!, day:previous.day, minute, status:'scheduled' })
   return applyAction(previous, { type:'advance-time', minutes:1 }, config)
 }
@@ -440,53 +484,91 @@ describe('случайный отладочный покупатель — об�
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('немедленно проводит обычный случайный pipeline, не меняет расписание и время, сохраняет результат и ссылки продаж', async () => {
-    const config = settings(), initial = prepared(config), { service, persisted } = await opened(config, initial)
-    const before = structuredClone(service.state!), expected = ordinaryVisit(before, config)
-    const next = await service.addCustomer(), visits = addedVisits(before, next)
+  it('сохраняет намерение и немедленный подход без изменения кассы, остатков и журнала; закрывает по прибытию', async () => {
+    const config=settings(),initial=prepared(config),{service,persisted}=await opened(config,initial)
+    const before=structuredClone(service.state!),next=await service.addCustomer(),visits=addedVisits(before,next)
     expect(visits).toHaveLength(1)
-    const visit = visits[0]!, expectedVisit = expected.visitors!.find(item => item.id === 'ordinary-comparison')!
-    expect(visit.id).toBeTruthy()
-    expect(visit).toMatchObject({ locationId:before.selectedLocationId, day:before.day, minute:before.minute, status:'completed' })
-    expect(visit.result).toMatchObject({ outcome:expectedVisit.result!.outcome, items:expectedVisit.result!.items, amount:expectedVisit.result!.amount })
-    expect(next.randomState).toBe(expected.randomState)
-    expect(next.location!.products).toEqual(expected.location!.products)
-    expect(next.location!.cash).toBe(expected.location!.cash)
-    expect(next.visitors!.filter(item => item.id !== visit.id)).toEqual(before.visitors)
-    expect([next.day, next.minute, next.hour, next.selectedLocationId]).toEqual([before.day, before.minute, before.hour, before.selectedLocationId])
-    const sales = next.entries.filter(entry => entry.visitId === visit.id)
-    expect(visit.result!.entryIds).toEqual(sales.map(entry => entry.id))
-    expect(sales).toHaveLength(2)
-    expect(sales.every(entry => entry.kind === 'Продажа' && entry.day === before.day && entry.hour === before.hour && entry.locationId === before.selectedLocationId)).toBe(true)
-    expect(service.state).toBe(next)
+    expect(visits[0]).toMatchObject({locationId:before.selectedLocationId,day:before.day,immediate:true,status:'scheduled'})
+    expect(visits[0]!.result).toBeUndefined()
+    expect(next.randomState).toBe(ordinaryVisit(before,config).randomState)
+    expect(next.location).toEqual(before.location)
+    expect(next.entries).toEqual(before.entries)
     expect(persisted()).toEqual(next)
-    expect(next.revision).toBe(before.revision + 1)
+    expect([next.day,next.hour,next.minute]).toEqual([before.day,before.hour,before.minute])
+    const arrived=await service.dispatch({type:'advance-time',minutes:1}),expected=ordinaryVisit(before,config)
+    const visit=arrived.visitors!.find(v=>v.id===visits[0]!.id)!
+    expect(visit.result!.items).toEqual(expected.visitors!.find(v=>v.id==='ordinary-comparison')!.result!.items)
+    expect(arrived.location).toEqual(expected.location)
+    expect(arrived.randomState).toBe(expected.randomState)
+    expect(visit.result!.entryIds).toEqual(arrived.entries.filter(entry=>entry.visitId===visit.id).map(entry=>entry.id))
     expect(initial).toEqual(before)
   })
 
-  it('несколько вызовов в одну минуту сериализуются с уникальными ID и собственными продажами', async () => {
-    const { service, persisted } = await opened(), before = structuredClone(service.state!)
-    const [first, second] = await Promise.all([service.addCustomer(), service.addCustomer()])
-    const visits = addedVisits(before, second)
+  it('два подходящих покупателя после reload делят последние остатки только один раз', async () => {
+    const config=settings(),initial=prepared(config)
+    initial.location!.products!.forEach(product=>{product.lots=[{quantity:1,price:5}]})
+    const {service,persisted}=await opened(config,initial),before=structuredClone(service.state!)
+    const [first,second]=await Promise.all([service.addCustomer(),service.addCustomer()])
+    const visits=addedVisits(before,second)
     expect(visits).toHaveLength(2)
-    expect(new Set(second.visitors!.map(visit => visit.id)).size).toBe(second.visitors!.length)
-    expect(visits.every(visit => visit.day === before.day && visit.minute === before.minute && visit.status === 'completed')).toBe(true)
-    for (const visit of visits) expect(visit.result!.entryIds).toEqual(second.entries.filter(entry => entry.visitId === visit.id).map(entry => entry.id))
-    expect(first.revision).toBe(before.revision + 1)
-    expect(second.revision).toBe(before.revision + 2)
-    expect(addedVisits(before, first)).toHaveLength(1)
-    expect(persisted()).toEqual(second)
-    const reload = await opened(settings(), JSON.parse(JSON.stringify(persisted())) as GameState)
-    expect(reload.service.state).toEqual(second)
+    expect(visits.every(v=>v.status==='scheduled')).toBe(true)
+    expect(new Set(visits.map(v=>v.id)).size).toBe(2)
+    expect(second.location).toEqual(before.location)
+    expect(first.revision).toBe(before.revision+1)
+    const reload=await opened(config,JSON.parse(JSON.stringify(persisted())))
+    const arrived=await reload.service.dispatch({type:'advance-time',minutes:1})
+    const results=arrived.visitors!.filter(v=>visits.some(p=>p.id===v.id))
+    expect(results.map(v=>v.result!.outcome)).toEqual(['purchase','unavailable'])
+    expect(arrived.location!.products!.every(p=>p.lots.reduce((sum,lot)=>sum+lot.quantity,0)===0)).toBe(true)
+    expect(results[0]!.result!.entryIds).toHaveLength(2)
+    const replay=await reload.service.dispatch({type:'advance-time',minutes:1})
+    expect(replay.entries).toEqual(arrived.entries)
+    expect(replay.location).toEqual(arrived.location)
   })
 
-  it.each(['unavailable', 'no-demand'] as const)('обычный результат %s сохраняется и без продаж', async outcome => {
-    const config = settings(), initial = prepared(config)
-    if (outcome === 'unavailable') initial.location!.products!.forEach(product => { product.lots = [] })
-    else config.retail!.products.forEach(product => { product.demand = 0 })
-    const { service, persisted } = await opened(config, initial), before = structuredClone(service.state!)
-    const next = await service.addCustomer(), visit = addedVisits(before, next)[0]!
-    expect(visit).toMatchObject({ status:'completed', result:{ outcome, amount:0, entryIds:[] } })
+  it('отказ сохранения прибытия сохраняет подход; повтор закрывает продажу один раз',async()=>{
+    const config=settings(),initial=prepared(config)
+    let persisted=structuredClone(initial),fail=false
+    const service=new GameService({load:async()=>structuredClone(persisted),save:async next=>{
+      if(fail)throw new Error('arrival save failed')
+      persisted=structuredClone(next)
+    }},config)
+    await service.initialize()
+    const pending=await service.addCustomer(),id=addedVisits(initial,pending)[0]!.id
+    fail=true
+    await expect(service.dispatch({type:'advance-time',minutes:1})).rejects.toThrow('arrival save failed')
+    expect(service.state).toEqual(pending);expect(persisted).toEqual(pending)
+    fail=false
+    const arrived=await service.dispatch({type:'advance-time',minutes:1})
+    expect(arrived.visitors!.find(v=>v.id===id)!.result!.entryIds).toHaveLength(2)
+    const replay=await service.dispatch({type:'advance-time',minutes:1})
+    expect(replay.entries).toEqual(arrived.entries)
+    expect(persisted).toEqual(replay)
+  })
+
+  it('смена точки и следующего дня закрывает сохранённый подход в исходной точке без повтора',async()=>{
+    const config=settings(),{service}=await opened(config),pending=await service.addCustomer()
+    const id=addedVisits(prepared(config),pending)[0]!.id,locationId=pending.selectedLocationId
+    const switched=await service.dispatch({type:'open',name:'Другая точка'})
+    const arrived=await service.dispatch({type:'next-day'})
+    expect(arrived.selectedLocationId).toBe(switched.selectedLocationId)
+    expect(arrived.visitors!.find(v=>v.id===id)).toMatchObject({status:'completed',result:{outcome:'purchase'}})
+    const sales=arrived.entries.filter(entry=>entry.visitId===id)
+    expect(sales).toHaveLength(2)
+    expect(sales.every(entry=>entry.locationId===locationId&&entry.day===pending.day&&Math.abs(entry.hour!*60-pending.visitors!.find(v=>v.id===id)!.minute)<1e-8)).toBe(true)
+    const next=await service.dispatch({type:'next-day'})
+    expect(next.entries.filter(entry=>entry.visitId===id)).toEqual(sales)
+  })
+
+  it.each(['unavailable','no-demand'] as const)('результат %s определяется при прибытии без преждевременной продажи', async outcome=>{
+    const config=settings(),initial=prepared(config)
+    if(outcome==='unavailable')initial.location!.products!.forEach(p=>{p.lots=[]})
+    else config.retail!.products.forEach(p=>{p.demand=0})
+    const {service,persisted}=await opened(config,initial),before=structuredClone(service.state!)
+    const approaching=await service.addCustomer(),id=addedVisits(before,approaching)[0]!.id
+    expect(approaching.randomState).toBe(ordinaryVisit(before,config).randomState)
+    const next=await service.dispatch({type:'advance-time',minutes:1})
+    expect(next.visitors!.find(v=>v.id===id)).toMatchObject({status:'completed',result:{outcome,amount:0,entryIds:[]}})
     expect(next.entries).toEqual(before.entries)
     expect(next.randomState).not.toBe(before.randomState)
     expect(persisted()).toEqual(next)
@@ -543,9 +625,11 @@ describe('случайный отладочный покупатель — об�
     fail = false
     const next = await service.addCustomer(), expected = ordinaryVisit(before, config)
     expect(addedVisits(before, next)).toHaveLength(1)
-    expect(next.randomState).toBe(expected.randomState)
-    expect(addedVisits(before, next)[0]!.result!.items).toEqual(expected.visitors!.find(visit => visit.id === 'ordinary-comparison')!.result!.items)
-    expect(persisted).toEqual(next)
+    expect(next.randomState).toBe(ordinaryVisit(before,config).randomState)
+    expect(addedVisits(before,next)[0]!.status).toBe('scheduled')
+    const arrived=await service.dispatch({type:'advance-time',minutes:1})
+    expect(arrived.randomState).toBe(expected.randomState)
+    expect(persisted).toEqual(arrived)
   })
 
   it.each([
@@ -616,7 +700,7 @@ describe('случайный отладочный покупатель — об�
       const retried = await service.addCustomer()
       onCustomerCommit(retried)
       expect(addedVisits(before, retried)).toHaveLength(1)
-      expect(retried.randomState).toBe(ordinaryVisit(before, config).randomState)
+      expect(retried.randomState).toBe(ordinaryVisit(before,config).randomState)
       expect(retried.revision).toBe(before.revision + 1)
       expect(published).toBe(retried)
       expect(persisted).toEqual(retried)
@@ -626,7 +710,7 @@ describe('случайный отладочный покупатель — об�
       expect(onCustomerCommit).toHaveBeenCalledExactlyOnceWith(outcome.next)
       expect(addedVisits(before, recovered)).toHaveLength(1)
       expect(recovered.revision).toBe(before.revision + 1)
-      expect(recovered.randomState).toBe(ordinaryVisit(before, config).randomState)
+      expect(recovered.randomState).toBe(ordinaryVisit(before,config).randomState)
       expect(events.indexOf('customer:saved')).toBeLessThan(events.lastIndexOf('load'))
     }
     expect(initial).toEqual(before)

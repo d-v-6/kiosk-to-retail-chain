@@ -3,12 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { available, locationPalette, type GameState } from '../game-core/game-state'
 import { dayPhaseAt, levelDescriptor, type GameConfig } from '../game-core/game-config'
 import { formatMoney } from '../game-core/ledger'
-import { customerPhaseDuration, CustomerPresentationQueue, sceneCamera, sceneCelestialBody, visitsAfterCommit, type CustomerArrival, type CustomerPresentation, type CommittedSale, type CommittedVisit } from './scene-presentation'
+import { PausableSceneTimer, sceneCamera, sceneCelestialBody, visitsAfterCommit, type CommittedSale, type CommittedVisit } from './scene-presentation'
+import type {VisitFrame} from '../game-core/visit-motion'
 import SceneBackground from './scene-background.vue'
 import SceneBuilding from './scene-building.vue'
 import SceneCustomer from './scene-customer.vue'
 
-const props = withDefaults(defineProps<{ state:GameState; notice:string; config:GameConfig; sale:CommittedSale|null; busy?:boolean; suppressVisits?:boolean; paused?:boolean }>(), { busy:false, suppressVisits:false, paused:false })
+const props = withDefaults(defineProps<{ state:GameState; notice:string; config:GameConfig; sceneCustomers?:()=>VisitFrame[]; sale:CommittedSale|null; busy?:boolean; suppressVisits?:boolean; paused?:boolean }>(), { busy:false, suppressVisits:false, paused:false })
 const emit = defineEmits<{ cash:[]; 'visit-result':[visit:CommittedVisit] }>()
 const descriptor = computed(() => levelDescriptor(props.config, props.state.location?.level ?? 'kiosk'))
 const phase = computed(() => dayPhaseAt(props.config, props.state.hour))
@@ -58,54 +59,62 @@ const openingPosition = computed(() => {
 })
 function money(value:number):string { return `${formatMoney(value)} ${props.config.retail?.currency ?? 'KRD'}` }
 
-const visibleCustomers = ref<CustomerPresentation[]>([])
-const customerPositions=new Map<string,number>()
-let nextCustomerPosition=0
-let reducedMotion=false
+// The engine supplies every ordinary visit's phase, progress and actual result.
+// This frame loop only projects that state into SVG coordinates.
+const engineCustomers=ref<VisitFrame[]>([])
+const manualCustomer=ref<(VisitFrame&{manual:true})|null>(null)
+const visibleCustomers=computed(()=>props.suppressVisits?[]:[...engineCustomers.value,...(manualCustomer.value?[manualCustomer.value]:[])])
+const manualTimer=new PausableSceneTimer()
+const reducedMotion=ref(false)
 let motionQuery:MediaQueryList|undefined
-function updateMotion(){reducedMotion=motionQuery?.matches??false}
-onMounted(()=>{motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');updateMotion();motionQuery.addEventListener('change',updateMotion)})
-// Every saved result has its own lifecycle. The launch interval affects only
-// presentation, never the game's clock, random generator, ledger or visit order.
-const customerQueue=new CustomerPresentationQueue(
-  customers=>{
-    const active=new Set(customers.map(customer=>customer.id))
-    for(const id of customerPositions.keys())if(!active.has(id))customerPositions.delete(id)
-    for(const customer of customers)if(!customerPositions.has(customer.id)){
-      customerPositions.set(customer.id,customer.visit?[0,-64,64][nextCustomerPosition++%3]!:0)
-    }
-    if(!customers.length)nextCustomerPosition=0
-    visibleCustomers.value=customers
-  },
-  visit=>emit('visit-result',visit),
-  ()=>props.config.scenePresentation?.customerStartIntervalMs??500,
-  ()=>reducedMotion,
-)
-function clearCustomer() {customerQueue.clear()}
-watch(() => props.paused, paused => customerQueue.setPaused(paused), {immediate:true,flush:'sync'})
-// Exception: three sidewalk positions separate the three overlapping waiting
-// phases at the existing 500 ms launch interval. Each position stays attached
-// to its visitor throughout approach/wait/leave; no queue timing is changed.
-function customerPosition(customer:CustomerPresentation):number {return customerPositions.get(customer.id)??0}
-function customerOffset(customer:CustomerPresentation):string {
-  const anchor=(descriptor.value.scene==='store'?395:337)+customerPosition(customer)
-  return `${customer.side==='left'?camera.value.left-anchor-40:camera.value.right-anchor+40}px`
+let customerFrame:number|undefined
+function updateMotion(){reducedMotion.value=motionQuery?.matches??false}
+function projectCustomers(){
+  const next=props.suppressVisits?[]:props.sceneCustomers?.()??[]
+  // Idle/waiting frames do not invalidate the entire SVG on every animation frame.
+  if(next.length!==engineCustomers.value.length||next.some((frame,index)=>{
+    const previous=engineCustomers.value[index]
+    return !previous||frame.id!==previous.id||frame.phase!==previous.phase||frame.progress!==previous.progress||frame.purchased!==previous.purchased
+  }))engineCustomers.value=next
+  customerFrame=requestAnimationFrame(projectCustomers)
 }
-// Non-immediate immutable snapshots are the event boundary. Merely loading or
-// selecting a point cannot replay its persisted completed visits.
-watch(() => [props.state,props.sale] as const, ([state,sale],[previous,previousSale]) => {
-  if (props.suppressVisits) { clearCustomer(); return }
-  if(state.selectedLocationId!==previous.selectedLocationId){clearCustomer();return}
-  const arrivals:CustomerArrival[]=visitsAfterCommit(previous,state).map(visit=>({id:visit.id,purchased:visit.result.outcome==='purchase',visit,side:Math.random()<.5?'left':'right'}))
-  if(sale && sale!==previousSale && sale.locationId===state.selectedLocationId)arrivals.push({id:sale.id,purchased:true,side:'left'})
-  customerQueue.enqueue(arrivals)
+onMounted(()=>{
+  motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');updateMotion();motionQuery.addEventListener('change',updateMotion)
+  projectCustomers()
 })
-watch(() => props.suppressVisits, suppressed => { if (suppressed) clearCustomer() })
-watch(() => props.state.selectedLocationId, clearCustomer)
-onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',updateMotion)})
+function clearCustomer(){manualTimer.clear();manualCustomer.value=null;engineCustomers.value=[]}
+watch(()=>props.paused,paused=>manualTimer.setPaused(paused),{immediate:true,flush:'sync'})
+// Exception: SVG customers occupy stable sidewalk lanes without Quasar equivalents.
+function customerOffset(customer:VisitFrame):number {
+  const anchor=(descriptor.value.scene==='store'?395:337)+customer.lane
+  return customer.side==='left'?camera.value.left-anchor-40:camera.value.right-anchor+40
+}
+function customerTransform(customer:VisitFrame):string|undefined {
+  if('manual' in customer)return undefined
+  const offset=customerOffset(customer)
+  const progress=reducedMotion.value?(customer.phase==='approach'?Math.sign(offset)*48:0):
+    customer.phase==='approach'?offset*(1-customer.progress):customer.phase==='leave'?offset*customer.progress:0
+  return `translateX(${progress}px)`
+}
+// Accepted snapshots are the only notification boundary. Loading/point selection
+// never replay a completed result, and the scene cannot command a sale.
+watch(()=>[props.state,props.sale] as const,([state,sale],[previous,previousSale])=>{
+  if(props.suppressVisits){clearCustomer();return}
+  if(state.selectedLocationId!==previous.selectedLocationId){clearCustomer();return}
+  engineCustomers.value=props.sceneCustomers?.()??[]
+  for(const visit of visitsAfterCommit(previous,state))emit('visit-result',visit)
+  // The legacy explicit manual-sale sign is not a simulated customer visit.
+  if(sale&&sale!==previousSale&&sale.locationId===state.selectedLocationId){
+    manualCustomer.value={id:sale.id,purchased:true,phase:'waiting',progress:0,side:'left',lane:0,manual:true}
+    manualTimer.schedule(700,()=>{manualCustomer.value=null})
+  }
+})
+watch(()=>props.suppressVisits,suppressed=>{if(suppressed)clearCustomer()})
+watch(()=>props.state.selectedLocationId,clearCustomer)
+onBeforeUnmount(()=>{if(customerFrame!==undefined)cancelAnimationFrame(customerFrame);clearCustomer();motionQuery?.removeEventListener('change',updateMotion)})
 </script>
 <template>
-  <section class="svg-store-scene" :class="[backgroundClass,{'scene-paused':paused}]" data-testid="store-scene" :data-time-of-day="phase" :data-scene-paused="paused" :style="{'--customer-motion-duration':`${customerPhaseDuration.approach}ms`,'--scene-hud-inset':`${hudInset}px`}" :aria-label="state.location ? `Сцена: ${state.location.name ?? descriptor.name}` : 'Место для первого ларька'">
+  <section class="svg-store-scene" :class="[backgroundClass,{'scene-paused':paused}]" data-testid="store-scene" :data-time-of-day="phase" :data-scene-paused="paused" :style="{'--scene-hud-inset':`${hudInset}px`}" :aria-label="state.location ? `Сцена: ${state.location.name ?? descriptor.name}` : 'Место для первого ларька'">
     <svg ref="art" class="svg-scene-art" :viewBox="camera.viewBox" aria-hidden="true" focusable="false">
       <defs>
         <clipPath id="svg-scene-foreground"><rect :x="camera.left" :y="camera.top" :width="camera.right-camera.left" :height="camera.bottom-camera.top" /></clipPath>
@@ -123,8 +132,8 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
         <g v-else data-testid="scene-empty" fill="none" stroke="currentColor" :class="night ? 'text-blue-grey-3' : 'text-green-8'" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7"><path d="M213 299h214M230 299v-91h180v91m-190-91 15-24h170l15 24" /></g>
       </g>
       <g data-scene-layer="transaction" clip-path="url(#svg-scene-foreground)">
-        <g v-for="customer in visibleCustomers" :key="customer.id" :data-testid="customer.purchased ? 'scene-sale' : 'scene-visitor'" :data-sale-id="customer.purchased ? customer.visit?.result.entryIds[0]??customer.id : undefined" :data-visit-id="customer.visit?.id" :data-visit-phase="customer.visit ? customer.phase : undefined" :data-visit-side="customer.visit ? customer.side : undefined" :class="customer.visit ? ['scene-customer',`scene-customer-${customer.phase}`] : 'scene-sale'" :style="{ '--customer-offset':customerOffset(customer) }">
-          <g :transform="`translate(${customerPosition(customer)} 0)`"><scene-customer :level="descriptor.scene" :purchased="customer.purchased && (!customer.visit || customer.phase!=='approach')" /></g>
+        <g v-for="customer in visibleCustomers" :key="customer.id" :data-testid="customer.purchased ? 'scene-sale' : 'scene-visitor'" :data-sale-id="customer.purchased ? customer.result?.entryIds[0]??customer.id : undefined" :data-visit-id="'manual' in customer ? undefined : customer.id" :data-visit-phase="'manual' in customer ? undefined : customer.phase" :data-visit-side="customer.side" :data-motion-progress="customer.progress" :data-approach-minutes="customer.motion?.approachMinutes" :data-leave-minutes="customer.motion?.leaveMinutes" :class="'manual' in customer ? 'scene-sale' : ['scene-customer',`scene-customer-${customer.phase}`]" :style="{ transform:customerTransform(customer) }">
+          <g :transform="`translate(${customer.lane} 0)`"><scene-customer :level="descriptor.scene" :purchased="customer.purchased" /></g>
         </g>
       </g>
     </svg>
@@ -178,13 +187,9 @@ onBeforeUnmount(()=>{clearCustomer();motionQuery?.removeEventListener('change',u
 .svg-scene-cash strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scene-sale{animation:completed-purchase 700ms ease-out both;pointer-events:none}
 .scene-customer{pointer-events:none}
-.scene-customer-approach{animation:customer-approach var(--customer-motion-duration) ease-out both}
-.scene-customer-leave{animation:customer-leave var(--customer-motion-duration) ease-in both}
+.scene-customer-approach{will-change:transform}
 .scene-paused .scene-sale,.scene-paused .scene-customer{animation-play-state:paused}
 @keyframes completed-purchase{0%{opacity:0;transform:translateX(-22px)}25%,60%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(24px)}}
-/* Exception: scene-space movement follows the SVG camera, and has no Quasar equivalent. */
-@keyframes customer-approach{from{transform:translateX(var(--customer-offset))}to{transform:translateX(0)}}
-@keyframes customer-leave{from{transform:translateX(0)}to{transform:translateX(var(--customer-offset))}}
 @media(max-height:500px){.svg-scene-actions{gap:4px}}
 @media(prefers-reduced-motion:reduce){.scene-sale,.scene-customer{animation:none}}
 </style>
