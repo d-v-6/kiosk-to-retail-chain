@@ -1,6 +1,7 @@
 import type { GameConfig } from './game-config'
 import type { GameState, Visit, VisitResult, VisitResultItem } from './game-state'
 import { sumMoney } from './ledger'
+import {dailyVisitors} from './visit-demand'
 import {visitMotion} from './visit-motion'
 
 /** A serialisable generator keeps visits, purchases and expenses reproducible after reload. */
@@ -18,7 +19,7 @@ export function scheduleVisits(state:GameState, config:GameConfig, controlled?:{
   if(controlled)state.visitors=state.visitors.filter(v=>!(v.day===state.day&&v.locationId===loc.id&&v.status==='scheduled'))
   const variation=retail.visitorVariation??0.2
   const completed=state.visitors.filter(v=>v.day===state.day&&v.locationId===loc.id).length
-  const count=controlled?Math.max(0,Math.ceil(controlled.customers*(loc.level==='store'?(config.levels?.store?.customerMultiplier??config.storeCustomerMultiplier??2):(config.levels?.kiosk?.customerMultiplier??1)))-completed):Math.max(0,Math.round(retail.customersPerDay[loc.level??'kiosk']*(loc.popularity??retail.popularity.initial)/100*(1+(randomValue(state)*2-1)*variation)))
+  const count=controlled?Math.max(0,Math.ceil(controlled.customers*(loc.level==='store'?(config.levels?.store?.customerMultiplier??config.storeCustomerMultiplier??2):(config.levels?.kiosk?.customerMultiplier??1)))-completed):Math.max(0,Math.round(dailyVisitors(config,loc)*(loc.popularity??retail.popularity.initial)/100*(1+(randomValue(state)*2-1)*variation)))
   for(let i=0;i<count;i++){
    const first=Math.max(startMinute+1,(controlled?.fromMinute??startMinute)+1),span=endMinute-first
    if(span<=0)break

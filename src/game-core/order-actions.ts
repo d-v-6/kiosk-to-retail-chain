@@ -16,10 +16,18 @@ function reservationAfterOrder(state:GameState,amount:number):number {
 
 /** Price and validate the complete basket before reserving any money. */
 export function placeProductOrder(state:GameState, lines:{productId:string;quantity:number}[], arrivalDay:number, config:GameConfig):void {
+ placePricedOrder(state,lines,arrivalDay,config,earliestDeliveryDay(state.day,state.hour,config))
+}
+/** Explicit first-opening exception; ordinary orders keep their existing deadline. */
+export function placeOpeningStockOrder(state:GameState,config:GameConfig):void {
+ const loc=state.location
+ if(!state.startingStockEligible||!config.startingKiosk||!loc?.startingKioskProfile||loc.openedDay!==state.day||loc.orders.length||loc.products?.some(item=>item.lots.length))throw new Error('Первая закупка к открытию уже недоступна')
+ placePricedOrder(state,config.startingKiosk.stock,state.day,config,state.day)
+}
+function placePricedOrder(state:GameState, lines:{productId:string;quantity:number}[], arrivalDay:number, config:GameConfig,earliest:number):void {
   const loc=state.location
   if(!loc) throw new Error('Сначала откройте ларёк')
   if(!config.retail || !Array.isArray(lines) || lines.length===0) throw new Error('Добавьте товары в заказ')
-  const earliest=earliestDeliveryDay(state.day,state.hour,config)
   if(!Number.isSafeInteger(arrivalDay)||arrivalDay<earliest) throw new Error(`Ближайшая поставка: день ${earliest}`)
   const seen=new Set<string>()
   let amountUnits=0n, quantity=0

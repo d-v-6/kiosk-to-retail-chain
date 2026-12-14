@@ -1,3 +1,4 @@
+import {dailyVisitors,startingKiosk,startingProductProbability} from './visit-demand'
 import {futureDay} from './delivery-date'
 import {forecastEvidence} from './forecast-evidence'
 import type { GameState, LocationProduct, ProductDefinition } from './game-state'
@@ -6,7 +7,9 @@ import { purchaseProbability } from './demand'
 export function initialProductForecast(state:GameState, config:GameConfig, product:ProductDefinition, item:LocationProduct):number {
  const retail=config.retail
  if(!retail)throw new Error('Ассортимент не настроен')
- return retail.customersPerDay[state.location?.level??'kiosk']*purchaseProbability(product,item.currentMarkup)
+ const loc=state.location
+ if(loc&&startingKiosk(config,loc))return dailyVisitors(config,loc)*startingProductProbability(config,product,item.currentMarkup)
+ return retail.customersPerDay[loc?.level??'kiosk']*purchaseProbability(product,item.currentMarkup)
 }
 export function resetDemand(state:GameState, initial:number, config?:GameConfig):void {
  const loc=state.location

@@ -12,7 +12,7 @@ const props=defineProps<{state:GameState;busy:boolean;config:GameConfig;feedback
 const emit=defineEmits<{action:[action:Action,message:string]}>()
 const eligibility=computed(()=>transitionEligibility(props.state,props.config))
 const currentName=computed(()=>levelDescriptor(props.config,props.state.location?.level??'kiosk').name)
-const currentExpenses=computed(()=>levelDescriptor(props.config,props.state.location?.level??'kiosk').expenses)
+const currentExpenses=computed(()=>levelDescriptor(props.config,props.state.location?.level??'kiosk',props.state.location).expenses)
 const targetName=computed(()=>eligibility.value.transition ? levelDescriptor(props.config,eligibility.value.transition.to).name : '')
 const targetExpenses=computed(()=>eligibility.value.transition ? levelDescriptor(props.config,eligibility.value.transition.to).expenses : [])
 const upgradeLabel=computed(()=>eligibility.value.transition ? `Улучшить до ${targetName.value} (${money(eligibility.value.transition.cost)})` : '')

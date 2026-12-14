@@ -62,7 +62,7 @@ export class GameService {
     let state:GameState
     if(!loaded){
       const retail=config.retail
-      state=newGame(config.ownerStart,retail?{initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed}:undefined)
+      state=newGame(config.ownerStart,retail?{initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed,startingStockEligible:!!config.startingKiosk}:undefined)
       this.validate(state,config)
       await this.repository.save(state,null)
       state=normalizeGame(state)
@@ -165,7 +165,7 @@ export class GameService {
       const previous=this.state
       if(!Number.isSafeInteger(previous.revision)||previous.revision>=Number.MAX_SAFE_INTEGER)throw new Error('Ревизия выходит за безопасный диапазон')
       const retail=this.config.retail
-      const next=normalizeGame(newGame(this.config.ownerStart,retail?{initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed}:undefined))
+      const next=normalizeGame(newGame(this.config.ownerStart,retail?{initialMinute:retail.time.initialMinute,randomSeed:retail.randomSeed,startingStockEligible:!!this.config.startingKiosk}:undefined))
       next.revision=previous.revision+1
       this.validate(next)
       if(signal?.aborted)throw new DOMException('Сброс отменён','AbortError')

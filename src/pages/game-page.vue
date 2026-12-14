@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { GameService } from '../app/game-service'
 import { installGameDebug } from '../app/game-debug'
+import { startingStockQuote } from '../game-core/starting-stock'
 import { earliestDeliveryDay } from '../game-core/delivery-date'
 import { demoConfig, levelDescriptor, moneyConfig } from '../game-core/game-config'
 import { available, stock, type GameState } from '../game-core/game-state'
@@ -29,7 +30,7 @@ const testFixture = (window as Window & { __retailTestConfig?: typeof demoConfig
 const sourceConfig = testFixture ?? demoConfig
 const config = moneyConfig(sourceConfig)
 const service = new GameService(new IndexedDbRepository(), sourceConfig)
-const currentLevel = computed(() => levelDescriptor(config, state.value?.location?.level ?? 'kiosk'))
+const currentLevel = computed(() => levelDescriptor(config, state.value?.location?.level ?? 'kiosk', state.value?.location))
 const $q = useQuasar()
 const committedSale = ref<CommittedSale | null>(null)
 const sceneNotices=ref<InstanceType<typeof SceneNoticeStack>|null>(null)
@@ -51,6 +52,12 @@ function cancelTimeAdvance():void {
   timeController.abort()
 }
 const cashDialog = ref(false)
+const includeStartingStock = ref(false)
+const canBuyStartingStock = computed(() => !!state.value?.startingStockEligible && !!config.startingKiosk && !(state.value.locations?.length))
+const starterQuote = computed(() => startingStockQuote(config))
+const starterFunds = computed(() => state.value ? Math.max(0,state.value.owner-config.openingCost) : 0)
+const starterCash = computed(() => starterFunds.value-starterQuote.value.amount)
+const startingExpenses = computed(() => config.startingKiosk?.dailyExpense ?? 0)
 const openingDialog = ref(false), openingName = ref(''), openingCommitted = ref(false)
 const openLocationOption = '__open-new-location__'
 const locationOptions = computed(() => [
@@ -115,6 +122,7 @@ async function openLocationDialog() {
   if(busy.value||!state.value)return
   delete feedback.value.open
   openingCommitted.value=false
+  includeStartingStock.value=false
   await nextTick()
   openingDialog.value=true
 }
@@ -126,7 +134,7 @@ async function selectLocation(id:unknown) {
 }
 function submitOpening() {
   if(busy.value)return
-  void run({type:'open',name:openingName.value},'Точка открыта')
+  void run({type:'open',name:openingName.value,...(includeStartingStock.value&&canBuyStartingStock.value?{startingStock:true}:{})},includeStartingStock.value&&canBuyStartingStock.value?'Точка открыта, первая закупка оплачена и получена':'Точка открыта')
 }
 async function afterOpeningHidden() {
   if(!openingCommitted.value)return
@@ -480,11 +488,23 @@ onBeforeUnmount(() => {
               <q-form class="column no-wrap col" :aria-busy="activeArea==='open'" @submit="submitOpening">
                 <q-card-section class="col scroll q-pt-none">
                   <q-input for="opening-name" v-model="openingName" outlined autofocus label="Имя точки" :rules="[value=>!!String(value??'').trim()||'Введите имя точки']" :disable="busy" :aria-invalid="feedback.open?.invalid||undefined" :aria-describedby="feedback.open?.type==='error'?'open-feedback':undefined" />
+                  <template v-if="canBuyStartingStock">
+                    <q-checkbox v-model="includeStartingStock" label="Купить стартовый набор к открытию" :disable="busy" />
+                    <div class="text-body2 q-mt-sm" data-testid="starting-stock-offer">
+                      {{ starterQuote.quantity }} единиц · {{ money(starterQuote.amount) }}.
+                      <div class="text-caption text-grey-8">{{ starterQuote.lines.map(line => `${line.name} ${line.quantity}`).join(' · ') }}</div>
+                      <div v-if="includeStartingStock" class="q-mt-sm">
+                        Открытие: {{ money(config.openingCost) }}. В кассу будет переведено {{ money(starterFunds) }} с личного счёта, из них {{ money(starterQuote.amount) }} сразу уйдут на закупку.
+                        <div>После покупки: личный счёт {{ money(0) }}, касса {{ money(starterCash) }}. Содержание — {{ money(startingExpenses) }} в день; {{ Math.max(0, Math.floor(starterCash / startingExpenses)) }} полных дней без продаж.</div>
+                        <div>Товар поступит сразу к открытию. Следующие заказы доставляются в обычный срок.</div>
+                      </div>
+                    </div>
+                  </template>
                   <q-banner v-if="feedback.open?.type==='error'" id="open-feedback" role="alert" class="bg-red-1 text-negative">{{ feedback.open.message }}</q-banner>
                 </q-card-section>
                 <q-card-actions align="right" class="q-pa-md q-pt-none">
                   <q-btn flat label="Отмена" color="primary" padding="12px 16px" :disable="busy" v-close-popup />
-                  <q-btn type="submit" :label="`Открыть · ${money(config.openingCost)}`" color="primary" padding="12px 16px" :loading="activeArea==='open'" :disable="busy" />
+                  <q-btn type="submit" :label="includeStartingStock && canBuyStartingStock ? `Открыть и купить · ${money(config.openingCost + starterQuote.amount)}` : `Открыть · ${money(config.openingCost)}`" color="primary" padding="12px 16px" :loading="activeArea==='open'" :disable="busy" />
                 </q-card-actions>
               </q-form>
             </q-card>

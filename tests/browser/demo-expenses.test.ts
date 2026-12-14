@@ -5,7 +5,7 @@ import { demoConfig, type GameConfig } from '../../src/game-core/game-config'
 import { instrumentStorage, stored } from './audit-helpers'
 import { openHud } from './hud-helpers'
 
-// Keep the demo expense rules and random amounts. Slow only the live clock so
+// Keep the first-kiosk demo expense rule. Slow only the live clock so
 // assertions about a confirmed day's journal cannot race the next timer tick.
 const config:GameConfig = {
   ...demoConfig,
@@ -53,7 +53,7 @@ function expenseRows(state:any) {
   return state.entries.filter((entry:any) => entry.kind === 'Начисление' || entry.kind === 'Оплата расхода')
 }
 
-test('случайные расходы демо видны в журнале и сохраняются после перезагрузки', async ({ page }) => {
+test('расходы стартового ларька видны в журнале и сохраняются после перезагрузки', async ({ page }) => {
   await openFundedDemo(page)
   const advance = await openAdvance(page)
   await advance.getByRole('button', { name:/^Перемотать время:/ }).click()
@@ -64,8 +64,7 @@ test('случайные расходы демо видны в журнале и
   expect(rows.map((entry:any) => entry.kind)).toEqual(['Начисление', 'Оплата расхода'])
   const amount = rows[0].amount
   expect(Number.isInteger(amount)).toBe(true)
-  expect(amount).toBeGreaterThanOrEqual(33)
-  expect(amount).toBeLessThanOrEqual(37)
+  expect(amount).toBe(50)
   expect(rows[1].amount).toBe(amount)
   expect(rows.map((entry:any) => entry.cashDelta)).toEqual([0, -amount])
   expect(after.location.cash).toBe(400 - amount)

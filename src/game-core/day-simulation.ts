@@ -1,3 +1,4 @@
+import {startingKiosk,chooseStartingIntent} from './visit-demand'
 import { lineTotal, priceWithMarkup } from './ledger'
 import {closeExpenses} from './regular-expenses'
 import {stock,gameMinute,type GameState,type Location,type Visit,type VisitIntentItem,type VisitResultItem} from './game-state'
@@ -22,6 +23,7 @@ function chooseIntent(state:GameState,config:GameConfig,visit:Visit,controlled:b
  const intent:VisitIntentItem[]=[]
  const hasLegacyTea=loc.lots.length>0||(loc.demand?.length??0)>0||loc.orders.some(order=>!order.lines)
  if(controlled&&hasLegacyTea)intent.push({productId:null,name:'Чай',requested:1})
+ if(startingKiosk(config,loc))return [...intent,...chooseStartingIntent(state,config,loc)]
  for(const item of loc.products??[]){
   const product=retail.products.find(product=>product.id===item.productId)
   if(!product||randomValue(state)>=purchaseProbability(product,item.currentMarkup))continue

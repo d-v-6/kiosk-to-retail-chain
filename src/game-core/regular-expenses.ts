@@ -5,7 +5,7 @@ import { isMoney, moneyUnits, moneyFromUnits, moneySubtract, record } from './le
 export function closeExpenses(state:GameState, config:GameConfig):void {
  const loc=state.location;if(!loc)return;loc.accruals??=[]
  const level=loc.upgradedDay===state.day?(loc.previousLevel??'kiosk'):loc.level??'kiosk'; const start=loc.upgradedDay===state.day ? (loc.previousLevelStartDay??0) : (loc.levelStartDay??0)
- const rules:ExpenseRule[]=levelDescriptor(config,level).expenses
+ const rules:ExpenseRule[]=levelDescriptor(config,level,loc).expenses
  for(const [ruleIndex,rule] of rules.entries()){if(!Number.isSafeInteger(rule.periodDays)||rule.periodDays<1)throw new Error('Некорректная периодичность расхода');if(start!==undefined && (state.day-start)%rule.periodDays!==0)continue
  if(loc.accruals.some(a=>a.day===state.day && (a.ruleIndex===ruleIndex || (a.ruleIndex===undefined && a.name===rule.name))))continue
  const amount=rule.amount??randomExpense(rule,config.random??Math.random);if(!isMoney(amount)||amount<0||amount<(rule.min??amount)||amount>(rule.max??amount))throw new Error('Некорректная сумма расхода')

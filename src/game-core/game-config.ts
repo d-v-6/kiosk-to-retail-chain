@@ -1,6 +1,6 @@
 import { scaleMoney } from './ledger'
 import { defaultTimeScaleStepMinutes } from './time-scale-selection'
-import type { ProductDefinition } from './game-state'
+import type { Location, ProductDefinition } from './game-state'
 // Preliminary values for this stage; not approved game balance.
 export interface ExpenseRule { name:string; description:string; periodDays:number; moneyStep?:number; amount?:number; min?:number; max?:number }
 export type DayPhase = 'morning'|'day'|'evening'|'night'
@@ -16,7 +16,7 @@ interface CustomerMotionConfig {
  randomMultiplier?:{min:number;max:number}
 }
 export const defaultCustomerMotion = {baseDurationMs:1500,waitingDurationMs:1500,approachSpeed:1,leaveSpeed:1,randomMultiplier:{min:.9,max:1.1}} as const
-export interface GameConfig { customerMotion?:CustomerMotionConfig; moneyVersion?:3; dayPhase?:DayPhaseConfig; timeScaleStepMinutes?:number; scenePresentation?:{customerStartIntervalMs?:number}; retail?:RetailSimulationConfig; levels?:Partial<Record<LocationLevel,Partial<LevelDescriptor>>>; transitions?:Partial<Record<LocationLevel,LevelTransition|null>>; ownerStart: number; openingCost: number; upgradeCost: number; purchasePrice: number; salePrice: number; cutoffHour: number; minimumDeliveryDays: number; arrivalHour: number; tradeStart?: number; tradeEnd?: number; startingDemand?: number; storeCustomerMultiplier?: number; expenses?: { kiosk: ExpenseRule[]; store: ExpenseRule[] }; random?: () => number }
+export interface GameConfig { startingKiosk?:{customersPerDay:number;intentProbability:number;twoProductProbability:number;referenceMarkup:number;dailyExpense:number;stock:{productId:string;quantity:number}[]}; customerMotion?:CustomerMotionConfig; moneyVersion?:3; dayPhase?:DayPhaseConfig; timeScaleStepMinutes?:number; scenePresentation?:{customerStartIntervalMs?:number}; retail?:RetailSimulationConfig; levels?:Partial<Record<LocationLevel,Partial<LevelDescriptor>>>; transitions?:Partial<Record<LocationLevel,LevelTransition|null>>; ownerStart: number; openingCost: number; upgradeCost: number; purchasePrice: number; salePrice: number; cutoffHour: number; minimumDeliveryDays: number; arrivalHour: number; tradeStart?: number; tradeEnd?: number; startingDemand?: number; storeCustomerMultiplier?: number; expenses?: { kiosk: ExpenseRule[]; store: ExpenseRule[] }; random?: () => number }
 export const preliminaryRetailConfig:RetailSimulationConfig = {
  currency:'KRD', minorUnitsPerKrd:1,
  products:[{id:'water',name:'Вода',description:'Питьевая вода',basePrice:5,demand:0.6,priceSensitivity:0.5},{id:'juice',name:'Сок',description:'Фруктовый сок',basePrice:8,demand:0.4,priceSensitivity:1}],
@@ -153,7 +153,24 @@ export const demoRetailConfig:RetailSimulationConfig = {
  customersPerDay:{kiosk:650,store:2000}, visitorVariation:0.12,
 }
 export const preliminaryLevels = [{ name: 'Ларёк', regularExpenses: [] as never[] }]
-export const demoConfig: GameConfig = { customerMotion:defaultCustomerMotion, dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:demoRetailConfig, ownerStart: 1100, openingCost: 100, upgradeCost: 400, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: demoRetailConfig.time.startMinute/60, tradeEnd: demoRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Аренда, электричество и ежедневное обслуживание', periodDays: 1, min: 33, max: 37 }], store: [{ name: 'Содержание магазина', description: 'Аренда большей площади, электричество и персонал', periodDays: 1, min: 105, max: 115 }] } }
+const demoStartingKiosk:NonNullable<GameConfig['startingKiosk']> = {customersPerDay:44,intentProbability:.54,twoProductProbability:.25,referenceMarkup:30,dailyExpense:50,stock:[
+  {productId:'water',quantity:11},
+  {productId:'juice',quantity:9},
+  {productId:'bread',quantity:9},
+  {productId:'milk',quantity:10},
+  {productId:'eggs',quantity:6},
+  {productId:'rice',quantity:4},
+  {productId:'pasta',quantity:5},
+  {productId:'coffee',quantity:3},
+  {productId:'sugar',quantity:4},
+  {productId:'salt',quantity:4},
+  {productId:'cookies',quantity:9},
+  {productId:'chocolate',quantity:7},
+  {productId:'soap',quantity:5},
+  {productId:'tissues',quantity:8},
+  {productId:'tea',quantity:4}
+ ]}
+export const demoConfig: GameConfig = { customerMotion:defaultCustomerMotion, dayPhase:defaultDayPhase, timeScaleStepMinutes:defaultTimeScaleStepMinutes, scenePresentation:{customerStartIntervalMs:500}, retail:demoRetailConfig, startingKiosk:demoStartingKiosk, ownerStart: 1250, openingCost: 100, upgradeCost: 400, purchasePrice: 5, salePrice: 20, cutoffHour: 18, minimumDeliveryDays: 1, arrivalHour: 9, tradeStart: demoRetailConfig.time.startMinute/60, tradeEnd: demoRetailConfig.time.endMinute/60, startingDemand: 5, storeCustomerMultiplier: 2, expenses: { kiosk: [{ name: 'Содержание ларька', description: 'Аренда, электричество и ежедневное обслуживание', periodDays: 1, min: 33, max: 37 }], store: [{ name: 'Содержание магазина', description: 'Аренда большей площади, электричество и персонал', periodDays: 1, min: 105, max: 115 }] } }
 
 /** Visual phases cover the whole day independently of trading hours. Boundaries are minutes. */
 export function dayPhaseAt(config:GameConfig,hour:number):DayPhase {
@@ -180,11 +197,13 @@ export interface LevelDescriptor {
   expenses:ExpenseRule[]
 }
 export interface LevelTransition { to:LocationLevel; cost:number; minimumCompletedDays?:number }
-export function levelDescriptor(config:GameConfig,level:LocationLevel):LevelDescriptor {
+export function levelDescriptor(config:GameConfig,level:LocationLevel,location?:Pick<Location,'startingKioskProfile'>|null):LevelDescriptor {
   const defaults:LevelDescriptor=level==='store'
     ? {name:'Магазин',description:'Большая торговая точка',scene:'store',customerMultiplier:config.storeCustomerMultiplier??2,expenses:config.expenses?.store??[]}
     : {name:'Ларёк',description:'Небольшая торговая точка',scene:'kiosk',customerMultiplier:1,expenses:config.expenses?.kiosk??[]}
-  return {...defaults,...config.levels?.[level]}
+  const descriptor={...defaults,...config.levels?.[level]}
+  if(level==='kiosk'&&location?.startingKioskProfile&&config.startingKiosk)descriptor.expenses=[{name:'Содержание ларька',description:'Аренда, электричество и ежедневное обслуживание',periodDays:1,amount:config.startingKiosk.dailyExpense}]
+  return descriptor
 }
 export function levelTransition(config:GameConfig,from:LocationLevel):LevelTransition|null {
   if(config.transitions&&Object.hasOwn(config.transitions,from))return config.transitions[from]??null
@@ -206,7 +225,7 @@ export function moneyConfig(config:GameConfig):GameConfig {
  for(const level of ['kiosk','store'] as const){const descriptor=config.levels?.[level];if(descriptor)levels[level]={...descriptor,...(descriptor.expenses?{expenses:expenses(descriptor.expenses)}:{})}}
  const transitions:GameConfig['transitions']={}
  for(const level of ['kiosk','store'] as const){if(config.transitions&&Object.hasOwn(config.transitions,level)){const transition=config.transitions[level];transitions[level]=transition?{...transition,cost:convert(transition.cost)}:null}}
- return {...config,moneyVersion:3,ownerStart:convert(config.ownerStart),openingCost:convert(config.openingCost),upgradeCost:convert(config.upgradeCost),purchasePrice:convert(config.purchasePrice),salePrice:convert(config.salePrice),
+ return {...config,...(config.startingKiosk?{startingKiosk:{...config.startingKiosk,dailyExpense:convert(config.startingKiosk.dailyExpense)}}:{}),moneyVersion:3,ownerStart:convert(config.ownerStart),openingCost:convert(config.openingCost),upgradeCost:convert(config.upgradeCost),purchasePrice:convert(config.purchasePrice),salePrice:convert(config.salePrice),
   ...(config.retail?{retail:{...config.retail,minorUnitsPerKrd:1,products:config.retail.products.map(product=>({...product,basePrice:convert(product.basePrice)}))}}:{}),
   ...(config.expenses?{expenses:{kiosk:expenses(config.expenses.kiosk),store:expenses(config.expenses.store)}}:{}),
   ...(config.levels?{levels}:{}),...(config.transitions?{transitions}:{})}
