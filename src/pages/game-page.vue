@@ -6,7 +6,7 @@ import { GameService } from '../app/game-service'
 import { installGameDebug } from '../app/game-debug'
 import { startingStockQuote } from '../game-core/starting-stock'
 import { earliestDeliveryDay } from '../game-core/delivery-date'
-import { demoConfig, levelDescriptor, moneyConfig } from '../game-core/game-config'
+import { demoConfig, levelDescriptor, moneyConfig, tradingHours } from '../game-core/game-config'
 import { available, stock, type GameState } from '../game-core/game-state'
 import type { Action } from '../game-core/actions'
 import { IndexedDbRepository } from '../persistence/indexed-db-repository'
@@ -29,6 +29,12 @@ import { formatMoney, parseMoneyInput } from '../game-core/ledger'
 const testFixture = (window as Window & { __retailTestConfig?: typeof demoConfig }).__retailTestConfig
 const sourceConfig = testFixture ?? demoConfig
 const config = moneyConfig(sourceConfig)
+const salesHours = tradingHours(config)
+const formatSalesHour = (hour:number) => {
+  const minute = Math.round(hour * 60)
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+}
+const salesHoursRange = `${formatSalesHour(salesHours.start)}–${formatSalesHour(salesHours.end)}`
 const service = new GameService(new IndexedDbRepository(), sourceConfig)
 const currentLevel = computed(() => levelDescriptor(config, state.value?.location?.level ?? 'kiosk', state.value?.location))
 const $q = useQuasar()
@@ -426,6 +432,10 @@ onBeforeUnmount(() => {
     <q-header class="bg-white text-grey-10" bordered>
       <q-toolbar class="hud-toolbar hud-toolbar-modern q-px-md">
         <q-btn id="menu-launcher" class="hud-menu" flat round dense color="primary" icon="sym_r_menu" aria-label="Меню" aria-haspopup="dialog" :disable="menuTransition || menuDialog || !state" @click="openMenu"><q-tooltip>Меню</q-tooltip></q-btn>
+        <div data-testid="sales-hours" class="hud-sales-hours" role="group" aria-label="Режим продаж">
+          <div class="text-caption text-grey-7">Продажи</div>
+          <div data-testid="sales-hours-range" class="text-no-wrap hud-account-value">{{ salesHoursRange }}</div>
+        </div>
         <div class="hud-account">
           <q-card flat class="text-right" role="group" aria-label="Личный счёт">
             <div class="text-caption text-grey-7">Личный счёт</div>
@@ -576,9 +586,10 @@ html,body,#q-app{height:100%;width:100%;margin:0}
 @media(max-height:500px){.hud-toolbar{min-height:40px}.hud-metrics .q-card{padding:3px 8px}.hud-metrics .text-h6{font-size:17px;line-height:1.2}.hud-metrics .text-caption{font-size:10px;line-height:1.3}}
 @media(max-width:499px) and (max-height:500px){.hud-metrics{margin-top:-4px}.hud-metrics>div{padding-top:4px}}
 /* Exception: scene/HUD composition keeps the play area and every action in one viewport. */
-.hud-toolbar-modern{display:grid;grid-template-columns:auto minmax(0,max-content);justify-content:space-between;gap:12px;padding:clamp(2px,1dvh,6px) 16px;min-height:0}
+.hud-toolbar-modern{display:flex;flex-wrap:wrap;gap:8px 12px;padding:clamp(2px,1dvh,6px) 16px;min-height:0}
 .hud-account,.hud-location{min-width:0}
-.hud-account{width:max-content;max-width:100%}
+.hud-account{flex:0 0 auto;width:max-content;max-width:100%;margin-left:auto}
+.hud-sales-hours,.hud-toolbar-modern .hud-menu{flex:0 0 auto}
 .hud-account-value{line-height:1}
 .hud-toolbar-modern .q-btn.hud-menu{min-width:44px;min-height:44px}
 .hud-location{width:100%;max-width:100%;min-width:0}
@@ -587,7 +598,5 @@ html,body,#q-app{height:100%;width:100%;margin:0}
 .opening-dialog{width:420px;max-width:calc(100vw - 48px)!important;max-height:calc(100dvh - 48px)!important;min-height:0}
 .opening-dialog>.q-form,.opening-dialog .scroll{min-height:0}
 .q-btn.hud-time{min-height:44px;white-space:nowrap}
-@media(max-width:767px){.hud-toolbar-modern{gap:8px;padding-inline:10px}}
-@media(max-width:599px){.hud-toolbar-modern{gap:4px 8px}.hud-toolbar-modern .hud-account{width:100%}}
 
 </style>

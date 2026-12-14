@@ -199,8 +199,8 @@ async function expectRefinedActions(page:Page,layout?:'column'|'row') {
   await noPageOverflow(page)
 }
 
-// The rail adapts to the available scene height. A 400px portrait viewport
-// still fits its column; the short landscape case needs the compact row.
+// The rail adapts to available scene height. With the header content fitting
+// one row, 400px portrait fits the column; short landscape needs a compact row.
 for(const viewport of [
   {width:1440,height:900,layout:'column'},
   {width:390,height:844,layout:'column'},
