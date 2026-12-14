@@ -496,17 +496,17 @@ onBeforeUnmount(() => {
             <q-card class="opening-dialog column no-wrap">
               <DialogHeader title-id="opening-title" :disabled="busy">Открыть точку</DialogHeader>
               <q-form class="column no-wrap col" :aria-busy="activeArea==='open'" @submit="submitOpening">
-                <q-card-section class="col scroll q-pt-none">
+                <q-card-section class="col scroll">
                   <q-input for="opening-name" v-model="openingName" outlined autofocus label="Имя точки" :rules="[value=>!!String(value??'').trim()||'Введите имя точки']" :disable="busy" :aria-invalid="feedback.open?.invalid||undefined" :aria-describedby="feedback.open?.type==='error'?'open-feedback':undefined" />
                   <template v-if="canBuyStartingStock">
-                    <q-checkbox v-model="includeStartingStock" label="Купить стартовый набор к открытию" :disable="busy" />
-                    <div class="text-body2 q-mt-sm" data-testid="starting-stock-offer">
-                      {{ starterQuote.quantity }} единиц · {{ money(starterQuote.amount) }}.
-                      <div class="text-caption text-grey-8">{{ starterQuote.lines.map(line => `${line.name} ${line.quantity}`).join(' · ') }}</div>
-                      <div v-if="includeStartingStock" class="q-mt-sm">
-                        Открытие: {{ money(config.openingCost) }}. В кассу будет переведено {{ money(starterFunds) }} с личного счёта, из них {{ money(starterQuote.amount) }} сразу уйдут на закупку.
-                        <div>После покупки: личный счёт {{ money(0) }}, касса {{ money(starterCash) }}. Содержание — {{ money(startingExpenses) }} в день; {{ Math.max(0, Math.floor(starterCash / startingExpenses)) }} полных дней без продаж.</div>
-                        <div>Товар поступит сразу к открытию. Следующие заказы доставляются в обычный срок.</div>
+                    <q-checkbox v-model="includeStartingStock" dense class="full-width q-py-md" label="Купить стартовый набор к открытию" :disable="busy" />
+                    <div class="text-body2 bg-grey-1 rounded-borders q-pa-md" data-testid="starting-stock-offer">
+                      <div class="text-weight-medium">{{ starterQuote.quantity }} единиц · {{ money(starterQuote.amount) }}</div>
+                      <div class="text-caption text-grey-8 q-mt-xs">{{ starterQuote.lines.map(line => `${line.name} ${line.quantity}`).join(' · ') }}</div>
+                      <div v-if="includeStartingStock" class="q-mt-md">
+                        <p class="q-mt-none q-mb-sm">Открытие: {{ money(config.openingCost) }}. В кассу будет переведено {{ money(starterFunds) }} с личного счёта, из них {{ money(starterQuote.amount) }} сразу уйдут на закупку.</p>
+                        <p class="q-mt-none q-mb-sm">После покупки: личный счёт {{ money(0) }}, касса {{ money(starterCash) }}. Содержание — {{ money(startingExpenses) }} в день; {{ Math.max(0, Math.floor(starterCash / startingExpenses)) }} полных дней без продаж.</p>
+                        <p class="text-caption text-grey-8 q-ma-none">Товар поступит сразу к открытию. Следующие заказы доставляются в обычный срок.</p>
                       </div>
                     </div>
                   </template>
