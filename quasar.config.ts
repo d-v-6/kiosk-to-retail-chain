@@ -1,5 +1,7 @@
 import { defineConfig } from '#q-app'
 
+declare const process: { env: Record<string, string | undefined> }
+
 export default defineConfig(() => ({
   boot: ['icons'],
   extras: ['material-symbols-rounded'],
